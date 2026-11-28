@@ -381,7 +381,7 @@ character away from the end of the line (.rc adjust 1).
 :i2.macro value
 .dm motto /Generalized Markup Language/
 .dm motto x
-:p.The symbol &amp.x below was given the current value of the macro
+:p.The symbol :hp2.&amp.x:ehp2. below was given the current value of the macro
 motto, defined with .dm motto, by the control word .dm motto x:
 :q.&x.:eq.
 :backm.

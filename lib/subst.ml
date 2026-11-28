@@ -293,10 +293,8 @@ let compound st s k =
    where it is defined or set, not per page.  DCF-VERIFY (not in LR Rel
    4): every global user symbol is deferred, also one that is never set
    again (a text variable such as [&amp.]): the output is the same, the
-   reference is only marked.  [expand_fwd] is [expand] (below). *)
-let expand_fwd : (st -> string -> string list) ref = ref (fun _ s -> [ s ])
-
-let deferred st s k b name sub v =
+   reference is only marked. *)
+let rec deferred st s k b name sub v =
   let ok =
     st.defer && sub = Plain
     && (not (Symbols.is_local name))
@@ -319,12 +317,12 @@ let deferred st s k b name sub v =
           let v =
             if String.contains v st.amp then
               String.concat ""
-                (!expand_fwd { st with split = false; defer = false } v)
+                (expand { st with split = false; defer = false } v)
             else v
           in
           Some (Doc.symref st.ctx.Ctx.doc name v)
 
-let at st s prot k =
+and at st s prot k =
   match attr_before st s k with
   | Some a -> eval_attr st s prot a k
   | None -> (
@@ -340,12 +338,12 @@ let at st s prot k =
               | None -> (
                   match v with Some v -> Value (k, b, v) | None -> Nothing))))
 
-let rec expand st s =
+and expand st s =
   let buf = ref s in
+  (* (start, length) of protected attribute results *)
   let prot = ref [] in
-  (* (start, length) of attribute results *)
-  let more = ref [] in
   (* lines split off by the extended rule *)
+  let more = ref [] in
   let i = ref (String.length s) in
   let sep = if st.split then st.ctx.Ctx.chars.Chars.cw_sep else None in
   let replace a b v ~protect =
@@ -393,7 +391,9 @@ let rec expand st s =
                   let tail =
                     match List.rev tail with
                     | last :: r -> List.rev ((last ^ rest) :: r)
-                    | [] -> [ rest ]
+                    | [] ->
+                        assert
+                          false (* expand always returns its buffer first *)
                   in
                   more := tail @ !more;
                   buf := String.sub s 0 a;
@@ -409,8 +409,6 @@ let rec expand st s =
   in
   loop ();
   !buf :: !more
-
-let () = expand_fwd := expand
 
 let run ctx ~split ~defer s =
   let amp = ctx.Ctx.chars.Chars.symbol in

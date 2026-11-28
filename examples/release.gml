@@ -212,7 +212,8 @@ arrange='1 3 4'.
 :h1.What-so-ever
 .fo left
 :p. This paragraph should be typed ragged right.  This was originally
-achieved with disable typesetting.  I wish there are many many many
+achieved with disable typesetting.  I wish there are many many many.
+:p.
 After a while, finding that nothing more
 happened, she decided on going into the garden at once; but, alas for
 poor Alice! when she got to the door, she found she had forgotten the
