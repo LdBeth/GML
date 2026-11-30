@@ -209,7 +209,7 @@ arrange='1 3 4'.
 :warn.All platforms need the latest service level.
 :ewarn.
 :backm.
-:h1.What-so-ever
+:h1.Misc tests
 .fo left
 :p. This paragraph should be typed ragged right.  This was originally
 achieved with disable typesetting.  I wish there are many many many.

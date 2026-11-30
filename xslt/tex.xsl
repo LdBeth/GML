@@ -101,8 +101,6 @@
     xmlns:t="urn:x-gml:tex"
     exclude-result-prefixes="#all">
 
-  <xsl:include href="common.xsl"/>
-
   <xsl:output method="text" encoding="UTF-8"/>
   <xsl:mode use-accumulators="#all"/>
 
@@ -161,7 +159,8 @@
     <xsl:param name="name" as="xs:string"/>
     <xsl:param name="attrs" as="xs:string"/>
     <xsl:param name="block" as="xs:boolean"/>
-    <xsl:sequence select="t:tag('', replace($name, '^gml:', ':'), $attrs, $block)"/>
+    <xsl:sequence select="t:tag('', if (starts-with($name, 'gml:'))
+        then ':' || substring-after($name, 'gml:') else $name, $attrs, $block)"/>
   </xsl:function>
 
   <xsl:function name="t:close" as="xs:string">
@@ -217,7 +216,7 @@
   <xsl:function name="t:value" as="xs:string">
     <xsl:param name="a" as="attribute()"/>
     <xsl:sequence select="
-        if (local-name($a) = 'anchor' or name($a) = 'refid'
+        if (name($a) = ('anchor', 'refid')
             or (name($a) = 'name' and $a/(parent::gml:symref | parent::gml:symval)))
         then t:name($a)
         else if ($a/parent::gml:sx and name($a) = ('left', 'fill', 'right'))
@@ -256,14 +255,24 @@
   <xsl:variable name="special"
       select="'[\\{}$&amp;#\^_%~&lt;&gt;|&quot;]|[^&#x20;-&#x7E;]'"/>
 
-  <!-- text; $pre: a blank is "\ " too -->
+  <xsl:function name="t:escape" as="xs:string">
+    <xsl:param name="s" as="xs:string"/>
+    <xsl:param name="more" as="xs:string"/>
+    <xsl:variable name="e" select="string-join(
+        analyze-string($s, $special || $more)/*/
+          (if (self::*:match) then t:char(string(.)) else string(.)))"/>
+    <xsl:sequence select="replace(replace($e, '--', '-{}-'), '--', '-{}-')"/>
+  </xsl:function>
+
   <xsl:function name="t:esc" as="xs:string">
     <xsl:param name="s" as="xs:string"/>
     <xsl:param name="pre" as="xs:boolean"/>
-    <xsl:variable name="e" select="string-join(
-        analyze-string($s, $special || (if ($pre) then '| ' else ''))/*/
-          (if (self::*:match) then t:char(string(.)) else string(.)))"/>
-    <xsl:sequence select="replace(replace($e, '--', '-{}-'), '--', '-{}-')"/>
+    <xsl:sequence select="t:escape($s, if ($pre) then '| ' else '')"/>
+  </xsl:function>
+
+  <xsl:function name="t:attr" as="xs:string">
+    <xsl:param name="v" as="xs:string"/>
+    <xsl:sequence select="t:escape(translate($v, '&#9;&#10;&#13;', '   '), '|,|=')"/>
   </xsl:function>
 
   <!-- one character to escape (tag sets may pass some through) -->
@@ -274,12 +283,6 @@
         if ($c = ' ') then '\ '
         else if ($n lt 32 or $n = 127) then ''
         else t:ref($n)"/>
-  </xsl:function>
-
-  <xsl:function name="t:attr" as="xs:string">
-    <xsl:param name="v" as="xs:string"/>
-    <xsl:sequence select="replace(replace(t:esc(translate($v, '&#9;&#10;&#13;', '   '), false()),
-                                          ',', '&amp;44;'), '=', '&amp;61;')"/>
   </xsl:function>
 
   <xsl:function name="t:name" as="xs:string">
