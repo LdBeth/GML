@@ -84,14 +84,19 @@ let () =
   let aux = ref None in
   let sym_in = ref None in
   let sym_out = ref None in
-  let inputs = ref [] in
-  let bad = ref [] in
+  let inputs = ref (0, "") in
+  (* DCF's return codes (MSG p.3): 0 4 8 after informational, warning and
+     error messages, with a result; 12 a severe error (processing
+     stopped); 16 a terminal error, here the input, the profile or the
+     output could not be opened (nothing is written); 24 incorrect
+     parameters on the command line *)
+  let fail msg = Printf.eprintf "gml: error: %s\n%s\n" msg usage; exit 24 in
   let add_set s =
     match String.index_opt s '=' with
     | Some i when i > 0 ->
       sets := (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
               :: !sets
-    | _ -> bad := Printf.sprintf "-set %s: expected sym=val" s :: !bad
+    | _ -> fail (Printf.sprintf "-set %s: expected sym=val" s)
   in
   let spec =
     [ ("-I", Arg.String (fun d -> includes := d :: !includes),
@@ -127,34 +132,27 @@ let () =
       ("-symbols-out", Arg.String (fun f -> sym_out := Some f),
        "file  write the symbols at the end of the pass") ]
   in
-  (try Arg.parse_argv Sys.argv spec (fun f -> inputs := f :: !inputs) usage with
+  (try Arg.parse_argv Sys.argv spec (fun f -> let (n, _) = !inputs in inputs := (n + 1, f)) usage with
    | Arg.Help m -> print_string m; exit 0
    | Arg.Bad m -> prerr_string m; exit 24);
-  (* DCF's return codes (MSG p.3): 0 4 8 after informational, warning and
-     error messages, with a result; 12 a severe error (processing
-     stopped); 16 a terminal error, here the input, the profile or the
-     output could not be opened (nothing is written); 24 incorrect
-     parameters on the command line *)
-  let fail msg = Printf.eprintf "gml: error: %s\n%s\n" msg usage; exit 24 in
-  List.iter fail (List.rev !bad);
   let pass_k = Option.value !pass ~default:1 in
   let passes_n = Option.value !passes ~default:(max 1 pass_k) in
   if pass_k < 1 || passes_n < 1 || pass_k > passes_n then
     fail (Printf.sprintf "-pass %d -passes %d: expected 1 <= k <= n" pass_k passes_n);
   let input =
     match !inputs with
-    | [ f ] -> f
-    | [] -> fail "no input file"
+    | (1, f) -> f
+    | (0, _) -> fail "no input file"
     | _ -> fail "more than one input file"
   in
   (* the shipped profile directory comes last in the .im search path, so
      a user profile can .im starter the way the manual's profiles imbed
      DSMPROF3 (SH35-0069 p.297) *)
   let shipped =
-    List.filter Sys.file_exists
+    List.find_opt Sys.file_exists
       (List.map (fun d -> Filename.concat d "profile") (share_candidates !share))
   in
-  let shipped = match shipped with d :: _ -> [ d ] | [] -> [] in
+  let shipped = match shipped with Some d -> [ d ] | None -> [] in
   let ctx = Gml.Interp.create ~include_path:(List.rev !includes @ shipped) () in
   ctx.sets <- List.rev !sets;
   ctx.libs <- List.rev !libs;
