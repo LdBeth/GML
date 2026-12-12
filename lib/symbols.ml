@@ -379,6 +379,7 @@ let carried name =
           aux_prefixes)
 
 type sym_c = (string * int, string * string * string) Hashtbl.t
+
 (** The [.se] lines of the symbols (without line ends). [pages]: the page
     provenance ([Ctx.page_syms]): a symbol whose value is still the answer it
     was set to is written as an element of gml@pgq, not with its value. *)

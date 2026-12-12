@@ -1,8 +1,4 @@
-type def = {
-  lines : (int * string) list;
-  defined_at : Loc.t;
-}
-
+type def = { lines : (int * string) list; defined_at : Loc.t }
 type store = (string, def) Hashtbl.t
 
 val create : unit -> store
@@ -27,8 +23,6 @@ val delete_line : store -> string -> int -> bool
 val value : store -> string -> int option -> sep:string -> string option
 val parse_dm : string -> dm
 val tokens : string -> string list
-
 val quoted : string -> int -> string * int
-
 val bind_args_list : Symbols.scope -> string -> string list -> unit
 val bind_args : Symbols.scope -> string -> unit
