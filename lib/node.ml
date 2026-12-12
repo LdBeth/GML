@@ -47,8 +47,8 @@ let element name = { name; kind = Element }
    hint carries, [from] what puts it out. *)
 type declared = { node : t; brk : brk; from : string }
 
-let declared = ref []
+let declared = Queue.create ()
 
 let declare ?(brk = Not_a_hint) ~from node =
-  declared := { node; brk; from } :: !declared;
+  Queue.add { node; brk; from } declared;
   node

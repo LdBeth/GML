@@ -762,10 +762,9 @@ let invoke_in ctx name (_ : Macro.def) scope =
     Ctx.abort ctx
   end
   else
-    let key = Macro.key name in
     Input.push_macro ctx.input ~name
       ~lines:(fun () ->
-        match Hashtbl.find_opt ctx.Ctx.macros key with
+        match Macro.find ctx.Ctx.macros name with
         | Some d -> Array.of_list d.Macro.lines
         | None -> [||])
       ~called_from:ctx.loc ~scope

@@ -22,16 +22,16 @@ type store = (string, def) Hashtbl.t
 (** Macro name (lowercase) -> definition. Names are case-insensitive (p.275), up
     to ten characters ([Line.max_macro_name]). *)
 
-let create () : store = Hashtbl.create 32
+let create () = Hashtbl.create 32
 let key = String.lowercase_ascii
-let find (st : store) name = Hashtbl.find_opt st (key name)
+let find st name = Hashtbl.find_opt st (key name)
 let step = 10
 let numbered body = List.mapi (fun i l -> ((i + 1) * step, l)) body
 
-let define (st : store) name ~at body =
+let define st name ~at body =
   Hashtbl.replace st (key name) { lines = numbered body; defined_at = at }
 
-let delete (st : store) name =
+let delete st name =
   let k = key name in
   let had = Hashtbl.mem st k in
   Hashtbl.remove st k;
@@ -39,7 +39,7 @@ let delete (st : store) name =
 
 (** [.dm name(n) /line] (or [name()]: the next multiple of ten after the highest
     line, p.273); the macro is created if needed. *)
-let set_line (st : store) name ~at sub line =
+let set_line st name ~at sub line =
   let old, defined_at =
     match find st name with
     | Some d -> (d.lines, d.defined_at)
@@ -57,7 +57,7 @@ let set_line (st : store) name ~at sub line =
 
 (** [.dm name(n) off]: remove line n (SH35-0050 p.16). Returns false if the
     macro does not exist. *)
-let delete_line (st : store) name n =
+let delete_line st name n =
   match find st name with
   | None -> false
   | Some d ->
@@ -126,7 +126,7 @@ let assign_operand rest =
     line runs them again; DCF-VERIFY: LR p.143 says only "the current value of a
     macro"); of line [n] ([.dm name(n) x]): that line, null if there is none.
     [None]: no such macro. *)
-let value (st : store) name sub ~sep =
+let value st name sub ~sep =
   Option.map
     (fun d ->
       match sub with

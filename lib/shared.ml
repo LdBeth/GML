@@ -82,12 +82,12 @@ let entries () =
           e.brk <- merge e.brk (Option.value b ~default:r.brk))
         r.puts)
     Hints.table;
-  List.iter
+  Queue.iter
     (fun (d : Node.declared) ->
       let e = entry d.node in
       e.brk <- merge e.brk d.brk;
       e.from <- Some d.from)
-    (List.rev !Node.declared);
+    Node.declared;
   Hashtbl.fold (fun k e acc -> (k, e) :: acc) tbl []
   |> List.sort (fun (a, _) (b, _) -> compare a b)
   |> List.map snd
