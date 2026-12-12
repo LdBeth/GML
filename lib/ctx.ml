@@ -238,7 +238,7 @@ type t = {
       (** the questions asked while the current input line is substituted and
           processed ([query]; reset by [Interp.substitute_and_dispatch]), last
           first: (id, the value returned, the neutral default) *)
-  page_syms : (string * int, string * string * string) Hashtbl.t;
+  page_syms : Symbols.sym_c;
       (** the page provenance of global symbols: [(name, sub)] was set by [.se]
           to the answer of exactly one question (Control.se),
           [(id, answer, default)]. The symbol file carries the question instead

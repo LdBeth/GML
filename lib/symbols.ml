@@ -43,7 +43,7 @@ type t = {
 (** DCF limit on symbol name length (SH35-0069 p.229; LR p.337). *)
 let max_name_len = 10
 
-let new_scope () : scope = Hashtbl.create 8
+let new_scope () = Hashtbl.create 8
 let create () = { global = Hashtbl.create 64; base = new_scope () }
 
 (** Names beginning with [$] are case-insensitive (p.241). *)
@@ -72,7 +72,7 @@ let valid_name ?(long = false) name =
 let new_sym () = { value = None; elems = Hashtbl.create 1 }
 
 (** Set [name] in a given scope (macro arguments). *)
-let set_in (sc : scope) name v =
+let set_in sc name v =
   Hashtbl.replace sc (norm name) { value = Some v; elems = Hashtbl.create 1 }
 
 let counter_of s =
@@ -95,7 +95,6 @@ let in_range name sub =
       (Printf.sprintf "&%s(%d): an array has at most %d elements" (norm name)
          sub max_elements)
 
-(** What the operations need of the interpreter. *)
 module type ENV = sig
   type env
   (** the interpreter context *)
@@ -379,10 +378,11 @@ let carried name =
           (fun prefix -> String.starts_with ~prefix name)
           aux_prefixes)
 
+type sym_c = (string * int, string * string * string) Hashtbl.t
 (** The [.se] lines of the symbols (without line ends). [pages]: the page
     provenance ([Ctx.page_syms]): a symbol whose value is still the answer it
     was set to is written as an element of gml@pgq, not with its value. *)
-let dump ?(pages = Hashtbl.create 0) t =
+let dump ?(pages : sym_c = Hashtbl.create 0) t =
   let entries name s =
     List.map (fun v -> ((name, 0), v)) (Option.to_list s.value)
     @ Hashtbl.fold (fun k v acc -> ((name, k), v) :: acc) s.elems []
