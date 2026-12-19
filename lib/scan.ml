@@ -10,14 +10,36 @@ let skip_spaces s i =
 let drop_space a =
   if a <> "" && a.[0] = ' ' then String.sub a 1 (String.length a - 1) else a
 
+let rstrip_end s start =
+  let j = ref (String.length s) in
+  while !j > start && is_space s.[!j - 1] do
+    decr j
+  done;
+  !j
+
+let lstrip_spaces s =
+  let i = skip_spaces s 0 in
+  if i = 0 then s else String.sub s i (String.length s - i)
+
+let rstrip_spaces s =
+  let n = String.length s in
+  let j = rstrip_end s 0 in
+  if j = n then s else String.sub s 0 j
+
+let trim_spaces s =
+  let n = String.length s in
+  let i = skip_spaces s 0 in
+  let j = rstrip_end s i in
+  if i = 0 && j = n then s else String.sub s i (j - i)
+
 let words s = String.split_on_char ' ' s |> List.filter (( <> ) "")
 
 let first_word s =
-  let s = String.trim s in
+  let s = trim_spaces s in
   match String.index_opt s ' ' with
   | None -> (s, "")
   | Some i ->
-      (String.sub s 0 i, String.trim (String.sub s i (String.length s - i)))
+      (String.sub s 0 i, trim_spaces (String.sub s i (String.length s - i)))
 
 let after_word s =
   let i = skip_spaces s 0 in

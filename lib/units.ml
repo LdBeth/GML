@@ -165,7 +165,7 @@ let magnitude axis s =
 
 (** Parse one dimension operand. *)
 let parse axis s =
-  let s = String.trim s in
+  let s = Scan.trim_spaces s in
   if s = "" then Error "dimension expected"
   else
     let sign, body =

@@ -85,7 +85,7 @@ let xr ctx ops =
   else if not (Tagscan.xml_name b) then
     Ctx.error ctx ".xr: invalid backend name %s" b
   else
-    let rest = String.trim rest in
+    let rest = Scan.trim_spaces rest in
     if rest = "" then Ctx.error ctx ".xr %s: delimited text expected" b
     else
       let d = rest.[0] in

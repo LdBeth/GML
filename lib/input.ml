@@ -307,11 +307,22 @@ let clear t =
     pop t
   done
 
-(* The next line of a macro: its index in [m.lines ()], subscript, text. *)
+(* The next line of a macro: its index in [m.lines ()], subscript, text.
+   Binary search on the ascending subscripts. *)
 let macro_next m =
-  Array.find_mapi
-    (fun i (sub, l) -> if sub > m.last then Some (i, sub, l) else None)
-    (m.lines ())
+  let a = m.lines () in
+  let len = Array.length a in
+  let rec bsearch lo hi =
+    if lo >= hi then lo
+    else
+      let mid = lo + ((hi - lo) lsr 1) in
+      if fst a.(mid) <= m.last then bsearch (mid + 1) hi else bsearch lo mid
+  in
+  let i = bsearch 0 len in
+  if i < len then
+    let sub, l = a.(i) in
+    Some (i, sub, l)
+  else None
 
 let macro_loc m i =
   let cf = m.called_from in
@@ -470,9 +481,13 @@ let label_index ff ~label_of =
    at each [.go] since the macro may have changed. *)
 let macro_label_index m ~label_of =
   let a = m.lines () in
-  let h = build_labels (Array.map snd a) ~label_of in
-  let by_sub = Hashtbl.create (Hashtbl.length h) in
-  Hashtbl.iter (fun k i -> Hashtbl.add by_sub k (fst a.(i))) h;
+  let by_sub = Hashtbl.create 16 in
+  Array.iter
+    (fun (sub, l) ->
+      match label_of l with
+      | Some n -> Hashtbl.add by_sub (String.lowercase_ascii n) sub
+      | None -> ())
+    a;
   by_sub
 
 (* Pop the Lines frames above the current File/Macro frame. *)

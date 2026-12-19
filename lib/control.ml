@@ -136,7 +136,7 @@ let ty ctx ops = Ctx.type_line ctx (Doc.dvar_text ctx.Ctx.doc ops)
    We emulate the MESSAGE(ID) option (the code is shown) and CONTINUE (an
    E message does not stop processing, as with our other errors). *)
 let mg ctx ops =
-  let ops = String.trim ops in
+  let ops = Scan.trim_spaces ops in
   if ops <> "" then begin
     let d = ops.[0] in
     let fields =
@@ -383,8 +383,9 @@ let se ctx ops =
         | None -> (Error "missing )", n)
         | Some e -> (
             let t =
-              String.trim
-                (sub_word (String.trim (String.sub ops (j + 1) (e - j - 1))))
+              Scan.trim_spaces
+                (sub_word
+                   (Scan.trim_spaces (String.sub ops (j + 1) (e - j - 1))))
             in
             if t = "" then (Ok `Next, e + 1)
             else
@@ -420,7 +421,7 @@ let se ctx ops =
                     r)
             in
             let value rhs =
-              if String.trim rhs = "&" then
+              if Scan.trim_spaces rhs = "&" then
                 set (Option.value (Ctx.Sym.get ctx "$PN") ~default:"")
               else
                 match
@@ -433,7 +434,7 @@ let se ctx ops =
             in
             if rest <> "" && rest.[0] = '=' then
               value (String.sub rest 1 (String.length rest - 1))
-            else if String.lowercase_ascii (String.trim rest) = "off" then
+            else if String.lowercase_ascii (Scan.trim_spaces rest) = "off" then
               match sub with
               | `At x ->
                   page_unset ctx name x;
@@ -445,7 +446,7 @@ let se ctx ops =
               set ""
             end
             else if rest.[0] = '\'' then set (Expr.qstring rest)
-            else if String.lowercase_ascii (String.trim rest) = "lib" then
+            else if String.lowercase_ascii (Scan.trim_spaces rest) = "lib" then
               (* the value is the first line of the library member
                (p.240, p.282) *)
               match sub with
@@ -465,7 +466,7 @@ let se ctx ops =
 (* .su on|off|n (p.230): with n, the next n input lines are substituted,
    then substitution goes off. *)
 let su ctx ops =
-  match String.lowercase_ascii (String.trim ops) with
+  match String.lowercase_ascii (Scan.trim_spaces ops) with
   | "" | "on" ->
       ctx.Ctx.subst.on <- true;
       ctx.subst.lines <- 0
@@ -541,11 +542,13 @@ let if_ ctx ops = test ctx "if" Fun.id ops
    r4).  With no comparison yet, .th processes its target and .el does
    not (LR p.395 r5, p.164 r5). *)
 let th ctx ops =
-  conditional ctx (Option.value (Ctx.cond ctx) ~default:true) (String.trim ops)
+  conditional ctx
+    (Option.value (Ctx.cond ctx) ~default:true)
+    (Scan.lstrip_spaces ops)
 
 let el ctx ops =
   match Ctx.cond ctx with
-  | Some b -> conditional ctx (not b) (String.trim ops)
+  | Some b -> conditional ctx (not b) (Scan.lstrip_spaces ops)
   | None -> ()
 
 (* .an / .or (LR p.65, p.273) combine with the preceding comparison, and
@@ -713,7 +716,7 @@ let end_capture ctx (cap : Ctx.capture) =
    symbols to what was asked before; OFF: neither (the initial
    setting).  Without an operand: ON. *)
 let ly ctx ops =
-  match String.lowercase_ascii (String.trim ops) with
+  match String.lowercase_ascii (Scan.trim_spaces ops) with
   | "" | "on" ->
       ctx.Ctx.lib.mac <- true;
       ctx.lib.sym <- true
@@ -726,7 +729,7 @@ let ly ctx ops =
 
 (* .ms on|off; off initially (p.271). *)
 let ms ctx ops =
-  match String.lowercase_ascii (String.trim ops) with
+  match String.lowercase_ascii (Scan.trim_spaces ops) with
   | "" | "on" -> ctx.Ctx.mac.ms_on <- true
   | "off" -> ctx.mac.ms_on <- false
   | o -> Ctx.error ctx ".ms: ON or OFF expected, not %s" o
@@ -739,11 +742,11 @@ let ms ctx ops =
 let me ctx ops =
   match Input.end_macro ctx.Ctx.input with
   | Some _ ->
-      if String.trim ops <> "" then
+      if Scan.trim_spaces ops <> "" then
         Input.push_back ctx.input ~kind:(Input.Split ctx.subst.line_substituted)
           ops ctx.loc
   | None ->
-      if String.trim ops <> "" then
+      if Scan.trim_spaces ops <> "" then
         ctx.Ctx.process ctx (Ctx.Split ctx.subst.line_substituted) ops
 
 (** Invoke macro [name] in a new Macro frame whose local scope is [scope] (it
@@ -758,7 +761,7 @@ let invoke_in ctx name (_ : Macro.def) scope =
     Input.push_macro ctx.input ~name
       ~lines:(fun () ->
         match Macro.find ctx.Ctx.mac.store name with
-        | Some d -> Array.of_list d.Macro.lines
+        | Some d -> d.Macro.lines
         | None -> [||])
       ~called_from:ctx.loc ~scope
 
@@ -772,7 +775,7 @@ let invoke ctx name m ops =
 (* The name after an optional control word indicator, and the operands
    after it ([.em .xx args], [.ec .xx args]). *)
 let target ctx ops ~len =
-  let ops = String.trim ops in
+  let ops = Scan.trim_spaces ops in
   let ops =
     if ops <> "" && ops.[0] = ctx.Ctx.chars.Chars.cw_ind then
       String.sub ops 1 (String.length ops - 1)

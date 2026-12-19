@@ -81,7 +81,7 @@ let counter_of s =
   | Some v ->
       (* a null value counts as 0: the Starter Set's DSMTTLEP nulls @title
        with .gs vars and then appends with .se @title() (DCF-VERIFY, not in LR Rel 4) *)
-      let v = String.trim v in
+      let v = Scan.trim_spaces v in
       if v = "" then Some 0 else int_of_string_opt v
 
 (** "There can be up to 32767 elements in a symbol array. Attempting to set any

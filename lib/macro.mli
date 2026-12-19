@@ -1,4 +1,4 @@
-type def = { lines : (int * string) list; defined_at : Loc.t }
+type def = { lines : (int * string) array; defined_at : Loc.t }
 type store = (string, def) Hashtbl.t
 
 val create : unit -> store

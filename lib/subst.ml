@@ -54,7 +54,7 @@ type st = {
 
 (* &A' (p.236): 1 = A, 26 = Z, 27 = AA ...; up to 65535, else 0. *)
 let base26 ~upper v =
-  match Expr.parse_int (String.trim v) with
+  match Expr.parse_int (Scan.trim_spaces v) with
   | Some n when n >= 1 && n <= 65535 ->
       let rec go n acc =
         if n = 0 then acc
@@ -70,7 +70,7 @@ let base26 ~upper v =
 (* &R' (p.236-237): roman numerals up to 3999; up to 9999 with ? for 5000
    and 10000 (&R'6020 = ?MXX, &R'9020 = M?XX); else 0. *)
 let roman ~upper v =
-  match Expr.parse_int (String.trim v) with
+  match Expr.parse_int (Scan.trim_spaces v) with
   | Some n when n >= 1 && n <= 9999 ->
       let digit d one five ten =
         match d with
@@ -114,42 +114,66 @@ type subscript = Plain | Elem of int | All
 
 type found =
   | Nothing
-  | Value of int * int * string  (** a reference [a, b) and its value *)
-  | Attr of int * int * string  (** a final result for [a, b) *)
+  | Value of int * int * string (* a reference [a, b) and its value *)
+  | Attr of int * int * string (* a final result for [a, b) *)
   | Deferred of int * int * string
-      (** a deferred reference for [a, b) ([Doc.symref]), not scanned again *)
+(* a deferred reference for [a, b) (Doc.symref), not scanned again *)
 
 let is_blank = Scan.is_space
 
-(* A reference at [k] (s.[k] is the symbol character): its end, name,
-   subscript and text as written (without the ending period). *)
-let parse_ref s k =
-  let n = String.length s in
-  let j = if k + 1 < n && s.[k + 1] = '*' then k + 2 else k + 1 in
+let rec index_in b i n ch =
+  if i >= n then None
+  else if Bytes.get b i = ch then Some i
+  else index_in b (i + 1) n ch
+
+let rec rindex_in b i ch =
+  if i < 0 then None
+  else if Bytes.get b i = ch then Some i
+  else rindex_in b (i - 1) ch
+
+let slice_eq b a len s =
+  String.length s = len
+  &&
+  let rec go i = i >= len || (Bytes.get b (a + i) = s.[i] && go (i + 1)) in
+  go 0
+
+(* A reference at [k] (b.[k] is the symbol character, [n] the buffer length):
+   its end, name, subscript and length as written (without the ending period). *)
+let parse_ref b n k =
+  let j = if k + 1 < n && Bytes.get b (k + 1) = '*' then k + 2 else k + 1 in
   let e = ref j in
-  while !e < n && Symbols.is_name_char s.[!e] do
+  while !e < n && Symbols.is_name_char (Bytes.get b !e) do
     incr e
   done;
   let e = !e in
-  let name = String.sub s (k + 1) (e - k - 1) in
   if (e = j && j = k + 1) || e - j > Symbols.max_name_len then None
   else
-    let after_period b = if b < n && s.[b] = '.' then b + 1 else b in
-    if e < n && s.[e] = '(' then
-      match String.index_from_opt s e ')' with
+    let after_period p = if p < n && Bytes.get b p = '.' then p + 1 else p in
+    if e < n && Bytes.get b e = '(' then
+      match index_in b e n ')' with
       | None -> None
       | Some c -> (
-          let t = String.trim (String.sub s (e + 1) (c - e - 1)) in
-          let written = String.sub s k (c + 1 - k) in
-          if t = "*" then Some (after_period (c + 1), name, All, written)
+          let t = Scan.trim_spaces (Bytes.sub_string b (e + 1) (c - e - 1)) in
+          let w_len = c + 1 - k in
+          if t = "*" then
+            Some
+              ( after_period (c + 1),
+                Bytes.sub_string b (k + 1) (e - k - 1),
+                All,
+                w_len )
           else
             match Expr.parse_int t with
             | Some x when x >= 0 ->
-                Some (after_period (c + 1), name, Elem x, written)
+                Some
+                  ( after_period (c + 1),
+                    Bytes.sub_string b (k + 1) (e - k - 1),
+                    Elem x,
+                    w_len )
             | _ -> None)
-    else if e = n || is_blank s.[e] || s.[e] = ')' then
-      Some (e, name, Plain, String.sub s k (e - k))
-    else if s.[e] = '.' then Some (e + 1, name, Plain, String.sub s k (e - k))
+    else if e = n || is_blank (Bytes.get b e) || Bytes.get b e = ')' then
+      Some (e, Bytes.sub_string b (k + 1) (e - k - 1), Plain, e - k)
+    else if Bytes.get b e = '.' then
+      Some (e + 1, Bytes.sub_string b (k + 1) (e - k - 1), Plain, e - k)
     else None
 
 let lookup st name sub =
@@ -172,30 +196,33 @@ let lookup st name sub =
   | v -> v
 
 let attr1 = "ELTVWUARXeltvwuarx"
-let attr2 = [ "dh"; "dv"; "ad"; "sw"; "sd" ]
 
-(* An attribute prefix at [k]: its name and length. *)
-let attr_at s k =
-  let n = String.length s in
+let is_attr2 c1 c2 =
+  match (Char.lowercase_ascii c1, Char.lowercase_ascii c2) with
+  | 'd', ('h' | 'v') | 'a', 'd' | 's', ('w' | 'd') -> true
+  | _ -> false
+
+(* Length of the attribute prefix at [k] (3 or 4), or 0 if none. *)
+let attr_len b n k =
   if
     k + 3 < n
-    && s.[k + 3] = '\''
-    && List.mem (String.lowercase_ascii (String.sub s (k + 1) 2)) attr2
-  then Some (String.uppercase_ascii (String.sub s (k + 1) 2), 4)
-  else if k + 2 < n && s.[k + 2] = '\'' && String.contains attr1 s.[k + 1] then
-    Some (String.make 1 s.[k + 1], 3)
-  else None
+    && Bytes.get b (k + 3) = '\''
+    && is_attr2 (Bytes.get b (k + 1)) (Bytes.get b (k + 2))
+  then 4
+  else if
+    k + 2 < n
+    && Bytes.get b (k + 2) = '\''
+    && String.contains attr1 (Bytes.get b (k + 1))
+  then 3
+  else 0
 
 (* The attribute prefix whose operand starts at [k], if any. *)
-let attr_before st s k =
-  if k >= 1 && s.[k - 1] = '\'' then
-    if
-      k >= 4
-      && s.[k - 4] = st.amp
-      && match attr_at s (k - 4) with Some (_, 4) -> true | _ -> false
-    then Some (k - 4)
-    else if k >= 3 && s.[k - 3] = st.amp && attr_at s (k - 3) <> None then
-      Some (k - 3)
+let attr_before st b n k =
+  if k >= 1 && Bytes.get b (k - 1) = '\'' then
+    if k >= 4 && Bytes.get b (k - 4) = st.amp && attr_len b n (k - 4) = 4 then
+      Some (k - 4)
+    else if k >= 3 && Bytes.get b (k - 3) = st.amp && attr_len b n (k - 3) = 3
+    then Some (k - 3)
     else None
   else None
 
@@ -204,26 +231,31 @@ type operand =
   | Ref of bool * string option * string  (** defined, value, as written *)
 
 (* The attribute with prefix at [a] and operand at [o]. *)
-let eval_attr st s prot a o =
-  let n = String.length s in
-  let name = String.sub s (a + 1) (o - a - 2) in
+let eval_attr st b n prot a o =
+  let name = Bytes.sub_string b (a + 1) (o - a - 2) in
   let operand, stop =
     match List.assoc_opt o prot with
-    | Some len -> (Str (String.sub s o len), o + len)
+    | Some len -> (Str (Bytes.sub_string b o len), o + len)
     | None ->
         let literal () =
           let e = ref o in
-          while !e < n && not (is_blank s.[!e] || s.[!e] = '.') do
+          while
+            !e < n && not (is_blank (Bytes.get b !e) || Bytes.get b !e = '.')
+          do
             incr e
           done;
-          ( Str (String.sub s o (!e - o)),
-            if !e < n && s.[!e] = '.' then !e + 1 else !e )
+          ( Str (Bytes.sub_string b o (!e - o)),
+            if !e < n && Bytes.get b !e = '.' then !e + 1 else !e )
         in
-        if o < n && s.[o] = st.amp then
-          match parse_ref s o with
-          | Some (b, nm, sub, written) ->
+        if o < n && Bytes.get b o = st.amp then
+          match parse_ref b n o with
+          | Some (stop, nm, sub, w_len) ->
               let defined = Ctx.Sym.defined st.ctx nm in
-              (Ref (defined, lookup st nm sub, written), b)
+              let v = lookup st nm sub in
+              let written =
+                match v with Some _ -> "" | None -> Bytes.sub_string b o w_len
+              in
+              (Ref (defined, v, written), stop)
           | None -> literal ()
         else literal ()
   in
@@ -245,7 +277,7 @@ let eval_attr st s prot a o =
     | "E" | "e" -> ( match operand with Ref (true, _, _) -> "1" | _ -> "0")
     | "L" | "l" | "W" | "w" -> string_of_int (Chars.text_length text)
     | "T" | "t" ->
-        if Expr.parse_int (String.trim text) <> None then "N" else "C"
+        if Expr.parse_int (Scan.trim_spaces text) <> None then "N" else "C"
     | "V" | "v" -> ( match operand with Ref (_, Some v, _) -> v | _ -> "")
     | "U" | "u" -> String.uppercase_ascii text
     | "A" -> base26 ~upper:true text
@@ -258,7 +290,7 @@ let eval_attr st s prot a o =
           if String.lowercase_ascii name = "dh" then Units.Horizontal
           else Units.Vertical
         in
-        match Units.device_units axis (String.trim text) with
+        match Units.device_units axis (Scan.trim_spaces text) with
         | Some n -> string_of_int n
         | None -> "0")
     | _ -> device () (* AD SW SD *)
@@ -268,13 +300,15 @@ let eval_attr st s prot a o =
 (* Is the reference at [k] the end of a compound one: right after the
    symbol character ([&&x]) or after the name of another reference
    ([&type&x], [&*a&x]), whose name its value completes? *)
-let compound st s k =
+let compound st b k =
   let j = ref (k - 1) in
-  while !j >= 0 && Symbols.is_name_char s.[!j] do
+  while !j >= 0 && Symbols.is_name_char (Bytes.get b !j) do
     decr j
   done;
-  let j = if !j >= 0 && !j < k - 1 && s.[!j] = '*' then !j - 1 else !j in
-  j >= 0 && s.[j] = st.amp
+  let j =
+    if !j >= 0 && !j < k - 1 && Bytes.get b !j = '*' then !j - 1 else !j
+  in
+  j >= 0 && Bytes.get b j = st.amp
 
 (* Rel 4: while a running heading or footing is defined, a reference to a
    global user symbol is replaced when the heading is placed on the page
@@ -294,17 +328,18 @@ let compound st s k =
    4): every global user symbol is deferred, also one that is never set
    again (a text variable such as [&amp.]): the output is the same, the
    reference is only marked. *)
-let rec deferred st s k b name sub v =
+let rec deferred st b k b_end name sub v =
   let ok =
     st.defer && sub = Plain
     && (not (Symbols.is_local name))
     && name.[0] <> '$'
-    && not (compound st s k)
+    && not (compound st b k)
   in
   if not ok then None
   else
     match v with
-    | None -> Some (Doc.symref st.ctx.Ctx.doc name (String.sub s k (b - k)))
+    | None ->
+        Some (Doc.symref st.ctx.Ctx.doc name (Bytes.sub_string b k (b_end - k)))
     | Some v ->
         let sep = if st.split then st.ctx.Ctx.chars.Chars.cw_sep else None in
         if
@@ -322,48 +357,70 @@ let rec deferred st s k b name sub v =
           in
           Some (Doc.symref st.ctx.Ctx.doc name v)
 
-and at st s prot k =
-  match attr_before st s k with
-  | Some a -> eval_attr st s prot a k
+and at st b n prot k =
+  match attr_before st b n k with
+  | Some a -> eval_attr st b n prot a k
   | None -> (
-      match attr_at s k with
-      | Some (_, plen) -> eval_attr st s prot k (k + plen)
-      | None -> (
-          match parse_ref s k with
-          | None -> Nothing
-          | Some (b, name, sub, _) -> (
-              let v = lookup st name sub in
-              match deferred st s k b name sub v with
-              | Some r -> Deferred (k, b, r)
-              | None -> (
-                  match v with Some v -> Value (k, b, v) | None -> Nothing))))
+      let plen = attr_len b n k in
+      if plen > 0 then eval_attr st b n prot k (k + plen)
+      else
+        match parse_ref b n k with
+        | None -> Nothing
+        | Some (b_end, name, sub, _) -> (
+            let v = lookup st name sub in
+            match deferred st b k b_end name sub v with
+            | Some r -> Deferred (k, b_end, r)
+            | None -> (
+                match v with Some v -> Value (k, b_end, v) | None -> Nothing)))
 
 and expand st s =
-  let buf = ref s in
+  let slen = String.length s in
+  let init_cap = max slen (min max_length (max 64 (slen * 2))) in
+  let buf = ref (Bytes.create init_cap) in
+  Bytes.blit_string s 0 !buf 0 slen;
+  let len = ref slen in
+  let modified = ref false in
   (* (start, length) of protected attribute results *)
   let prot = ref [] in
   (* lines split off by the extended rule *)
   let more = ref [] in
-  let i = ref (String.length s) in
+  let i = ref slen in
   let sep = if st.split then st.ctx.Ctx.chars.Chars.cw_sep else None in
-  let replace a b v ~protect =
-    let s = !buf in
-    let d = String.length v - (b - a) in
-    buf := String.sub s 0 a ^ v ^ String.sub s b (String.length s - b);
-    prot :=
-      List.filter_map
-        (fun (p, l) ->
-          if p >= b then Some (p + d, l)
-          else if p + l <= a then Some (p, l)
-          else None)
-        !prot;
-    if protect then prot := (a, String.length v) :: !prot;
-    if String.length !buf > max_length then
-      raise (Runaway "symbol substitution result too long")
+  let replace a b_end v ~protect =
+    let old_len = !len in
+    let vlen = String.length v in
+    let d = vlen - (b_end - a) in
+    let new_len = old_len + d in
+    if new_len > max_length then
+      raise (Runaway "symbol substitution result too long");
+    let cur = !buf in
+    if new_len > Bytes.length cur then begin
+      let new_cap = max new_len (min max_length (Bytes.length cur * 2)) in
+      let nb = Bytes.create new_cap in
+      Bytes.blit cur 0 nb 0 a;
+      Bytes.blit_string v 0 nb a vlen;
+      Bytes.blit cur b_end nb (a + vlen) (old_len - b_end);
+      buf := nb
+    end
+    else begin
+      if d <> 0 then Bytes.blit cur b_end cur (a + vlen) (old_len - b_end);
+      Bytes.blit_string v 0 cur a vlen
+    end;
+    len := new_len;
+    modified := true;
+    if !prot <> [] then
+      prot :=
+        List.filter_map
+          (fun (p, l) ->
+            if p >= b_end then Some (p + d, l)
+            else if p + l <= a then Some (p, l)
+            else None)
+          !prot;
+    if protect then prot := (a, vlen) :: !prot
   in
   let rec loop () =
     if !i > 0 then
-      match String.rindex_from_opt !buf (!i - 1) st.amp with
+      match rindex_in !buf (!i - 1) st.amp with
       | None -> ()
       | Some k ->
           st.steps <- st.steps + 1;
@@ -374,19 +431,18 @@ and expand st s =
                     "symbol substitution does not terminate (more than %d \
                      steps)"
                     max_steps));
-          (match at st !buf !prot k with
+          (match at st !buf !len !prot k with
           | Nothing -> i := k
-          | Attr (a, b, r) ->
-              replace a b r ~protect:true;
+          | Attr (a, b_end, r) ->
+              replace a b_end r ~protect:true;
               i := a
-          | Deferred (a, b, r) ->
-              replace a b r ~protect:false;
+          | Deferred (a, b_end, r) ->
+              replace a b_end r ~protect:false;
               i := a
-          | Value (a, b, v) -> (
+          | Value (a, b_end, v) -> (
               match sep with
               | Some c when v <> "" && v.[0] = c ->
-                  let s = !buf in
-                  let rest = String.sub s b (String.length s - b) in
+                  let rest = Bytes.sub_string !buf b_end (!len - b_end) in
                   let tail = expand st (String.sub v 1 (String.length v - 1)) in
                   let tail =
                     match List.rev tail with
@@ -396,19 +452,21 @@ and expand st s =
                           false (* expand always returns its buffer first *)
                   in
                   more := tail @ !more;
-                  buf := String.sub s 0 a;
-                  prot := List.filter (fun (p, l) -> p + l <= a) !prot;
+                  len := a;
+                  modified := true;
+                  if !prot <> [] then
+                    prot := List.filter (fun (p, l) -> p + l <= a) !prot;
                   i := a
               | _ ->
-                  if v = String.sub !buf a (b - a) then i := k
+                  if slice_eq !buf a (b_end - a) v then i := k
                   else begin
-                    replace a b v ~protect:false;
+                    replace a b_end v ~protect:false;
                     i := a + String.length v
                   end));
           loop ()
   in
   loop ();
-  !buf :: !more
+  (if !modified then Bytes.sub_string !buf 0 !len else s) :: !more
 
 let run ctx ~split ~defer s =
   let amp = ctx.Ctx.chars.Chars.symbol in

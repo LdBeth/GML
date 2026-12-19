@@ -14,7 +14,7 @@
    to a line already read at the next call (p.16). *)
 
 type def = {
-  lines : (int * string) list;  (** subscript, line; ascending *)
+  lines : (int * string) array;  (** subscript, line; ascending *)
   defined_at : Loc.t;
 }
 
@@ -26,7 +26,20 @@ let create () = Hashtbl.create 32
 let key = String.lowercase_ascii
 let find st name = Hashtbl.find_opt st (key name)
 let step = 10
-let numbered body = List.mapi (fun i l -> ((i + 1) * step, l)) body
+
+let numbered body =
+  let a = Array.of_list body in
+  Array.init (Array.length a) (fun i -> ((i + 1) * step, a.(i)))
+
+(* First index in [a] whose subscript is >= [n], or [Array.length a]. *)
+let lower_bound a n =
+  let rec go lo hi =
+    if lo >= hi then lo
+    else
+      let mid = lo + ((hi - lo) lsr 1) in
+      if fst a.(mid) < n then go (mid + 1) hi else go lo mid
+  in
+  go 0 (Array.length a)
 
 let define st name ~at body =
   Hashtbl.replace st (key name) { lines = numbered body; defined_at = at }
@@ -43,16 +56,30 @@ let set_line st name ~at sub line =
   let old, defined_at =
     match find st name with
     | Some d -> (d.lines, d.defined_at)
-    | None -> ([], at)
+    | None -> ([||], at)
   in
+  let len = Array.length old in
   let n =
     match sub with
     | Some n -> n
     | None ->
-        let top = List.fold_left (fun m (k, _) -> max m k) 0 old in
+        let top = if len = 0 then 0 else max 0 (fst old.(len - 1)) in
         ((top / step) + 1) * step
   in
-  let lines = List.sort compare ((n, line) :: List.remove_assoc n old) in
+  let i = lower_bound old n in
+  let lines =
+    if i < len && fst old.(i) = n then begin
+      let a = Array.copy old in
+      a.(i) <- (n, line);
+      a
+    end
+    else begin
+      let a = Array.make (len + 1) (n, line) in
+      Array.blit old 0 a 0 i;
+      Array.blit old i a (i + 1) (len - i);
+      a
+    end
+  in
   Hashtbl.replace st (key name) { lines; defined_at }
 
 (** [.dm name(n) off]: remove line n (SH35-0050 p.16). Returns false if the
@@ -61,8 +88,19 @@ let delete_line st name n =
   match find st name with
   | None -> false
   | Some d ->
-      Hashtbl.replace st (key name)
-        { d with lines = List.remove_assoc n d.lines };
+      let old = d.lines in
+      let len = Array.length old in
+      let i = lower_bound old n in
+      let lines =
+        if i < len && fst old.(i) = n then begin
+          let a = Array.make (len - 1) (0, "") in
+          Array.blit old 0 a 0 i;
+          Array.blit old (i + 1) a i (len - i - 1);
+          a
+        end
+        else old
+      in
+      Hashtbl.replace st (key name) { d with lines };
       true
 
 (* ---- .dm operands ------------------------------------------------------- *)
@@ -108,7 +146,7 @@ let delimited name rest =
 (* [.dm name x] (LR p.143): x, the operand alone, is one alphanumeric
    character; the symbol &x gets the current value of the macro or line *)
 let assign_operand rest =
-  match String.trim rest with
+  match Scan.trim_spaces rest with
   | x
     when String.length x = 1
          && Line.is_name_char x.[0]
@@ -127,8 +165,14 @@ let value st name sub ~sep =
   Option.map
     (fun d ->
       match sub with
-      | Some n -> Option.value (List.assoc_opt n d.lines) ~default:""
-      | None -> String.concat sep (List.map snd d.lines))
+      | Some n ->
+          let i = lower_bound d.lines n in
+          if i < Array.length d.lines && fst d.lines.(i) = n then
+            snd d.lines.(i)
+          else ""
+      | None ->
+          String.concat sep
+            (List.init (Array.length d.lines) (fun i -> snd d.lines.(i))))
     (find st name)
 
 (** Parse the operands of [.dm] (LR p.141-145).
@@ -147,8 +191,10 @@ let parse_dm ops =
   let i = Scan.skip_spaces ops 0 in
   let j = scan_name ops i in
   if j = i then
-    if String.trim ops = "" then Bad ".dm: macro name required"
-    else Bad (Printf.sprintf ".dm: invalid macro name in %s" (String.trim ops))
+    if Scan.trim_spaces ops = "" then Bad ".dm: macro name required"
+    else
+      Bad
+        (Printf.sprintf ".dm: invalid macro name in %s" (Scan.trim_spaces ops))
   else begin
     let name = String.sub ops i (j - i) in
     if String.length name > Line.max_macro_name then
@@ -159,7 +205,7 @@ let parse_dm ops =
       match String.index_from_opt ops j ')' with
       | None -> Bad (Printf.sprintf ".dm %s: missing )" name)
       | Some e -> (
-          let t = String.trim (String.sub ops (j + 1) (e - j - 1)) in
+          let t = Scan.trim_spaces (String.sub ops (j + 1) (e - j - 1)) in
           let sub =
             if t = "" then Ok None
             else
@@ -173,7 +219,7 @@ let parse_dm ops =
           | Error t ->
               Bad (Printf.sprintf ".dm %s: invalid line number %s" name t)
           | Ok sub -> (
-              if String.lowercase_ascii (String.trim rest) = "off" then
+              if String.lowercase_ascii (Scan.trim_spaces rest) = "off" then
                 match sub with
                 | Some s -> Delete_line (name, s)
                 | None ->
@@ -190,7 +236,7 @@ let parse_dm ops =
     else begin
       let k = Scan.skip_spaces ops j in
       let rest = String.sub ops k (n - k) in
-      match String.lowercase_ascii (String.trim rest) with
+      match String.lowercase_ascii (Scan.trim_spaces rest) with
       | "on" -> Begin name
       | "off" when k > j -> End (Some name)
       | "delete" when k > j -> Delete name

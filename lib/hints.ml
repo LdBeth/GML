@@ -172,7 +172,7 @@ let counted ?(attrs = []) ~brk word ctx ops =
     Doc.open_scope (doc ctx)
       (Doc.make_scope ~word ~n:(string_of_int n) ~brk attrs (Some n))
   in
-  match lc (String.trim ops) with
+  match lc (Scan.trim_spaces ops) with
   | "" -> open_n 1
   | "on" ->
       Doc.open_scope (doc ctx) (Doc.make_scope ~word ~n:"on" ~brk attrs None)
@@ -183,7 +183,7 @@ let counted ?(attrs = []) ~brk word ctx ops =
       | Some n when n > 0 -> open_n n
       | _ ->
           open_n 1;
-          Ctx.push_text ctx ops)
+          Ctx.push_text ctx (Scan.lstrip_spaces ops))
 
 (* ---- indention ----------------------------------------------------------- *)
 
@@ -332,7 +332,7 @@ let indent side ctx ops =
    line triggers the word (p.206 r7, p.416 r4). *)
 let one_line word sign ctx ops =
   dim ctx word Units.Horizontal
-    (if String.trim ops = "" then "0" else ops)
+    (if Scan.trim_spaces ops = "" then "0" else ops)
     (fun o ->
       emit ctx word ~brk:true
         (Units.attrs ~default:"ch" "shift"
@@ -342,7 +342,7 @@ let one_line word sign ctx ops =
 let offset ctx ops =
   let st = fmt ctx in
   dim ctx "of" Units.Horizontal
-    (if String.trim ops = "" then "0" else ops)
+    (if Scan.trim_spaces ops = "" then "0" else ops)
     (fun o ->
       let now = Units.apply st.offset o in
       st.offset <- now;
@@ -351,7 +351,7 @@ let offset ctx ops =
 
 let line_length ctx ops =
   let st = fmt ctx in
-  if String.trim ops = "" then begin
+  if Scan.trim_spaces ops = "" then begin
     st.ll <- None;
     emit ctx "ll" ~brk:true [ ("length", "default") ]
   end
@@ -416,7 +416,7 @@ let format nf ctx ops =
 let justify ctx ops =
   let st = fmt ctx in
   let ok =
-    match lc (String.trim ops) with
+    match lc (Scan.trim_spaces ops) with
     | "" | "on" ->
         st.align <- "justify";
         true
@@ -490,7 +490,7 @@ let keep ctx ops =
 
 let generic ?(read = spec Units.Horizontal) word ~brk ctx ops =
   emit ctx word ~brk
-    (if String.trim ops = "" then [] else [ ("spec", read ops) ])
+    (if Scan.trim_spaces ops = "" then [] else [ ("spec", read ops) ])
 
 let vertical = spec Units.Vertical
 let plain = read_spec Plain
@@ -824,7 +824,8 @@ let table =
     row "hy" No "[on|off] [options]" [ p N.hy ] hyphenate;
     row "hw" No "word"
       [ p N.hw ]
-      (fun ctx ops -> emit ctx "hw" ~brk:false [ ("word", String.trim ops) ]);
+      (fun ctx ops ->
+        emit ctx "hw" ~brk:false [ ("word", Scan.trim_spaces ops) ]);
     row "rc" No
       "n c [font f] | n on|off|on/off | * c | adjust [h] [left|right] | align \
        [left|right|inside|outside|outcol]"

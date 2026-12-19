@@ -28,7 +28,8 @@ let heading n ctx ops =
     else []
   in
   let def = Toc.def ctx.toc n in
-  let text = String.trim ops in
+  let line = Scan.lstrip_spaces ops in
+  let text = Scan.rstrip_spaces line in
   let entry =
     if def.Toc.tc && not (Doc.muted d) then
       let prefix = match num with [ (_, v) ] -> v ^ " " | _ -> "" in
@@ -45,8 +46,8 @@ let heading n ctx ops =
     Doc.start_element ~eol:true d (Node.qname N.h)
       ((("level", string_of_int n) :: num) @ [ ("break", "yes") ]);
     mark ();
-    if text = "" then ignore (Doc.end_element d (Node.qname N.h))
-    else Ctx.push_text ctx ops
+    if line = "" then ignore (Doc.end_element d (Node.qname N.h))
+    else Ctx.push_text ctx line
   end
 
 (* .dh n options (LR p.136-138): kept as a hint (the backends read the
@@ -151,7 +152,7 @@ let put_toc ctx ops =
   if ops <> "" && ops.[0] = '.' then
     ignore (Toc.add ctx.toc (Toc.Control ops) "")
   else
-    let text = String.trim ops in
+    let text = Scan.trim_spaces ops in
     if text <> "" && not (Doc.muted (doc ctx)) then begin
       let e = Toc.add ctx.toc Toc.Line (Doc.output_text (doc ctx) text) in
       emit ctx "tcmark" ~brk:false [ ("anchor", e.Toc.id) ]
@@ -164,7 +165,7 @@ let toc ctx ops =
   let reserve, title =
     match int_of_string_opt n with
     | Some _ -> ([ ("reserve", n) ], rest)
-    | None -> ([], String.trim ops)
+    | None -> ([], Scan.trim_spaces ops)
   in
   let title =
     if title = "/" then None
@@ -244,7 +245,7 @@ let split_text ctx ops =
     match lc w with
     | "f" -> opts (("fold", "yes") :: acc) rest
     | "c" -> opts (("center", "yes") :: acc) rest
-    | _ -> (List.rev acc, String.trim s)
+    | _ -> (List.rev acc, Scan.trim_spaces s)
   in
   let fl, s = opts [] ops in
   if s = "" then Ctx.error ctx ".sx: delimited text expected"
@@ -288,7 +289,7 @@ let split_text ctx ops =
    variable is text ([Line.index_sep]).  Returns the fields and the rest
    after [max] fields. *)
 let delimited ?(max = max_int) s =
-  let s = String.trim s in
+  let s = Scan.trim_spaces s in
   if s = "" then ([], "")
   else
     let d = s.[0] in
@@ -334,7 +335,7 @@ let put_index ctx ops =
     let page =
       match page with
       | None -> []
-      | Some p when String.trim p = ps -> []
+      | Some p when Scan.trim_spaces p = ps -> []
       | Some "" -> [ ("pageref", "no") ]
       | Some p -> [ ("page", p) ]
     in
@@ -361,7 +362,7 @@ let index ctx ops =
   let reserve, rest =
     match int_of_string_opt n with
     | Some _ -> ([ ("reserve", n) ], rest)
-    | None -> ([], String.trim ops)
+    | None -> ([], Scan.trim_spaces ops)
   in
   let title =
     if rest = "" then []

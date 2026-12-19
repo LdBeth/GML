@@ -256,11 +256,11 @@ let qstring s =
       identity. EXT: several character operands are kept as written (DCF does
       not say what it does with them). *)
 let se_value ?(sub = Fun.id) ?(warn = ignore) rhs =
-  let rhs = String.trim rhs in
+  let rhs = Scan.trim_spaces rhs in
   let toks = se_tokens rhs in
   let arg = function Q s -> s | W w -> sub w in
   let number what t =
-    match parse_int (String.trim (arg t)) with
+    match parse_int (Scan.trim_spaces (arg t)) with
     | Some v -> Ok v
     | None -> Error (Printf.sprintf "%s: %s is not a number" what (arg t))
   in

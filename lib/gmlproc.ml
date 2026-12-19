@@ -851,7 +851,7 @@ let gs_args ctx ops =
       (fun k _ acc -> if is_arg_key k then k :: acc else acc)
       scope []
   in
-  let ops = String.trim ops in
+  let ops = Scan.trim_spaces ops in
   match args_tokens ops with
   | [] ->
       List.iter (fun k -> Symbols.set_in scope k "") ("*" :: old);

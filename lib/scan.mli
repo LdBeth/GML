@@ -12,6 +12,15 @@ val skip_spaces : string -> int -> int
 val drop_space : string -> string
 (** [s] without one leading [' '], if present. *)
 
+val lstrip_spaces : string -> string
+(** [s] without leading [' '] bytes. *)
+
+val rstrip_spaces : string -> string
+(** [s] without trailing [' '] bytes. *)
+
+val trim_spaces : string -> string
+(** [s] without leading or trailing [' '] bytes (ordinary DCF blanks, X'40'). *)
+
 val words : string -> string list
 (** Non-empty [' ']-separated words of [s]. *)
 

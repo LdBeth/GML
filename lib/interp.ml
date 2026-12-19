@@ -87,7 +87,7 @@ let ends_definition ctx s =
   match Line.classify ctx.Ctx.chars s with
   | Line.Control c ->
       c.name = "dm" && (not c.quoted)
-      && String.lowercase_ascii (String.trim (Line.operands c)) = "off"
+      && String.lowercase_ascii (Scan.trim_spaces (Line.operands c)) = "off"
   | _ -> false
 
 let starts_definition ctx s =
@@ -199,20 +199,20 @@ let literal_line ctx mode s =
   text ctx ~physical:false ~continued:false s
 
 let li ctx ops =
-  match String.lowercase_ascii (String.trim ops) with
+  match String.lowercase_ascii (Scan.trim_spaces ops) with
   | "" -> ctx.Ctx.literal <- 1
   | "on" -> ctx.literal <- -1
   | "off" -> ctx.literal <- 0
   | o -> (
       match int_of_string_opt o with
       | Some n when n >= 0 -> ctx.literal <- n
-      | _ -> text ctx ~physical:false ~continued:false ops)
+      | _ -> text ctx ~physical:false ~continued:false (Scan.lstrip_spaces ops))
 
 let literal_off ctx s =
   match Line.classify ctx.Ctx.chars s with
   | Line.Control c ->
       c.name = "li"
-      && String.lowercase_ascii (String.trim (Line.operands c)) = "off"
+      && String.lowercase_ascii (Scan.trim_spaces (Line.operands c)) = "off"
   | _ -> false
 
 (* Deferred references (running headings, [Doc.symref]) stay in text:
@@ -229,7 +229,7 @@ let keep_symrefs ctx (c : Line.control) =
   &&
   match
     String.lowercase_ascii
-      (String.trim (Doc.strip_symrefs ctx.Ctx.doc (Line.operands c)))
+      (Scan.trim_spaces (Doc.strip_symrefs ctx.Ctx.doc (Line.operands c)))
   with
   | "on" | "off" -> false
   | o -> c.Line.name = "ct" || c.Line.name = "sx" || int_of_string_opt o = None

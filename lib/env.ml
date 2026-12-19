@@ -218,7 +218,7 @@ let restore ?(hints = true) ctx sv =
 
 (* .sa [envname] (LR p.323) *)
 let save_env ctx ops =
-  let env = String.uppercase_ascii (String.trim ops) in
+  let env = String.uppercase_ascii (Scan.trim_spaces ops) in
   save ctx env;
   emit ctx "sa" ~brk:false (if env = "" then [] else [ ("name", env) ])
 
@@ -229,7 +229,7 @@ let save_env ctx ops =
    A footnote's environment is not restored by .re.  The gml:re breaks
    when the formatting mode or centring changes ([re_breaks]). *)
 let restore_env ctx ops =
-  let env = String.uppercase_ascii (String.trim ops) in
+  let env = String.uppercase_ascii (Scan.trim_spaces ops) in
   let found =
     if env = "" then List.find_opt (fun sv -> sv.env = "") ctx.saved
     else List.find_opt (fun sv -> sv.env = env) ctx.saved

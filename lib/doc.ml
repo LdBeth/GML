@@ -93,7 +93,11 @@ type open_elt = {
 
 type t = {
   mutable stack : open_elt list;
+  mutable running_depth : int;
+      (** open [gml:rh] and [gml:rf] elements currently on [stack] *)
   models : (string, model) Hashtbl.t;
+  closes_count : (string, int) Hashtbl.t;
+      (** element name -> how many [closes] entries in [models] name it *)
   ids : (string, string) Hashtbl.t;  (** id -> where first used *)
   mutable report : string -> unit;  (** a warning *)
   mutable here : unit -> string;  (** current location, for [ids] *)
@@ -144,7 +148,9 @@ let elt ?(kind = Plain) ?(eol_close = false) ?(provisional = false) name attrs =
 let create () =
   {
     stack = [ elt root_name [] ];
+    running_depth = 0;
     models = Hashtbl.create 16;
+    closes_count = Hashtbl.create 16;
     ids = Hashtbl.create 16;
     report = ignore;
     here = (fun () -> "");
@@ -168,6 +174,7 @@ let muted t = t.mute
 let set_muted t b = t.mute <- b
 let top t = List.hd t.stack
 let is_scope e = match e.kind with Scope _ -> true | Plain -> false
+let is_running_name name = name = "gml:rh" || name = "gml:rf"
 
 let add t node =
   let e = top t in
@@ -182,6 +189,8 @@ let close_top ?(own = false) t =
   match t.stack with
   | e :: (parent :: _ as rest) ->
       t.stack <- rest;
+      if (not (is_scope e)) && is_running_name e.name then
+        t.running_depth <- t.running_depth - 1;
       if e.provisional && not own then
         parent.children <-
           e.children @ (Tree.Element (e.name, e.attrs, []) :: parent.children)
@@ -262,15 +271,30 @@ let make_scope ~word ~n ~brk attrs remaining =
 
 (* ---- models ------------------------------------------------------------- *)
 
-let define_model t name m = Hashtbl.replace t.models name m
+let add_closes t delta names =
+  List.iter
+    (fun c ->
+      let n =
+        Option.value (Hashtbl.find_opt t.closes_count c) ~default:0 + delta
+      in
+      if n <= 0 then Hashtbl.remove t.closes_count c
+      else Hashtbl.replace t.closes_count c n)
+    names
+
+let define_model t name m =
+  (match Hashtbl.find_opt t.models name with
+  | Some old -> add_closes t (-1) old.closes
+  | None -> ());
+  add_closes t 1 m.closes;
+  Hashtbl.replace t.models name m
+
 let model t name = Hashtbl.find_opt t.models name
 let has_model t name = Hashtbl.mem t.models name
 let model_or_default t name = Option.value (model t name) ~default:default_model
 
 let closable t name =
   let m = model_or_default t name in
-  m.closedby <> [] || m.eol
-  || Hashtbl.fold (fun _ m acc -> acc || List.mem name m.closes) t.models false
+  m.closedby <> [] || m.eol || Hashtbl.mem t.closes_count name
 
 (* Does opening [x] close the open element [y]? *)
 let closed_by t ~y ~x =
@@ -290,17 +314,27 @@ let check_id t attrs =
 
 (* ---- elements ----------------------------------------------------------- *)
 
-let plain_stack t = List.filter (fun e -> not (is_scope e)) t.stack
+let rec innermost_open = function
+  | [] | [ _ ] -> None
+  | e :: rest -> if is_scope e then innermost_open rest else Some e
 
 (** Names of the open elements, innermost first (root and scopes excluded). *)
 let open_elements t =
-  let l = plain_stack t in
-  List.take (List.length l - 1) l |> List.map (fun e -> e.name)
+  let rec go = function
+    | [] | [ _ ] -> []
+    | e :: rest -> if is_scope e then go rest else e.name :: go rest
+  in
+  go t.stack
 
-let is_open t name = List.mem name (open_elements t)
+let is_open t name =
+  let rec go = function
+    | [] | [ _ ] -> false
+    | e :: rest -> ((not (is_scope e)) && e.name = name) || go rest
+  in
+  go t.stack
 
 (** Is a running heading or footing definition open? *)
-let in_running t = is_open t "gml:rh" || is_open t "gml:rf"
+let in_running t = t.running_depth > 0
 
 (** The translate table in effect: a running heading or footing has its own
     ([run_tr]). *)
@@ -311,7 +345,7 @@ let tr_table t = if in_running t then t.run_tr else t.tr
     inside it (LR p.404 r4). *)
 let start_running t = if not (in_running t) then Hashtbl.reset t.run_tr
 
-let current t = match open_elements t with [] -> None | n :: _ -> Some n
+let current t = Option.map (fun e -> e.name) (innermost_open t.stack)
 
 (** [s] with its deferred references ([symref], below) replaced by their values:
     the marks ([Chars.sr_mark]) taken out (the operands of a control word that
@@ -355,6 +389,7 @@ let start_element ?(eol = false) ?(provisional = false) t name attrs =
     let m = model_or_default t name in
     if not m.noid then check_id t attrs;
     t.stack <- elt ~eol_close:(eol || m.eol) ~provisional name attrs :: t.stack;
+    if is_running_name name then t.running_depth <- t.running_depth + 1;
     if m.empty then close_top t;
     resume t s
   end
@@ -398,9 +433,9 @@ let set_attr t k v =
   let v = attr_text t v in
   if t.mute then true
   else
-    match plain_stack t with
-    | [ _ ] | [] -> false
-    | e :: _ ->
+    match innermost_open t.stack with
+    | None -> false
+    | Some e ->
         if k = "id" && not (model_or_default t e.name).noid then
           check_id t [ (k, v) ];
         e.attrs <-
