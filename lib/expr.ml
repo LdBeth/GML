@@ -21,52 +21,16 @@ let parse_int s =
    p.112-113, keeps X'05' apart from it).  A tab is X'05', a character of its own
    that .TB/.TP resolve when the text is formatted (LR p.374, p.400 r1-r2):
    in a value it is text, so .se x = a&$TAB.b is one word, not "blanks". *)
-let is_blank c = c = ' '
+let is_blank = Scan.is_space
 
 (** The index of the first non-blank character at or after [i] (or [i] when [i]
     is past the end). *)
-let skip_blanks s i =
-  let n = String.length s in
-  let rec go i = if i < n && is_blank s.[i] then go (i + 1) else i in
-  go i
+let skip_blanks = Scan.skip_spaces
 
 (** SCRIPT/VS delimits strings with the single quotation mark only (SH35-0069
     p.230: [.se type 'prepared on a "word processing" machine] keeps the double
     quotes). *)
 let is_quote c = c = '\''
-
-(* Index of the closing quote matching the one at [i] (or [n]).  A
-   doubled quote inside the string stands for one quote and does not
-   close it (DSMPROF3's [.se @oquote '"''"''...], SH35-0069 p.230; the
-   symbol file of the pass model writes a quote in a value doubled,
-   Symbols.se_line); [''] alone is still the null string. *)
-let close_quote s i =
-  let n = String.length s and q = s.[i] in
-  let rec go j =
-    match String.index_from_opt s j q with
-    | None -> n
-    | Some j when j + 1 < n && s.[j + 1] = q -> go (j + 2)
-    | Some j -> j
-  in
-  go (i + 1)
-
-(* The contents of the delimited string at [i] (doubled quotes made
-   single) and the index of its closing quote (or [n]).  By [close_quote]
-   every quote in the body is one of a doubled pair. *)
-let delimited s i =
-  let j = close_quote s i and q = s.[i] in
-  match String.index_from_opt s (i + 1) q with
-  | Some k when k < j ->
-      let b = Buffer.create (j - i) in
-      let rec go k =
-        if k < j then begin
-          Buffer.add_char b s.[k];
-          go (if s.[k] = q then k + 2 else k + 1)
-        end
-      in
-      go (i + 1);
-      (Buffer.contents b, j)
-  | _ -> (String.sub s (i + 1) (j - i - 1), j)
 
 (** Remove the delimiters of every delimited string ('...') in [s]; other text
     is kept as written. *)
@@ -76,9 +40,9 @@ let unquote_all s =
   let rec go i =
     if i < n then
       if is_quote s.[i] then begin
-        let body, j = delimited s i in
+        let body, next = Scan.quoted s i in
         Buffer.add_string b body;
-        go (j + 1)
+        go next
       end
       else begin
         Buffer.add_char b s.[i];
@@ -108,7 +72,7 @@ let tokenize s =
       match s.[i] with
       | c when is_blank c -> go (i + 1) acc
       | c when is_op c -> go (i + 1) (Op c :: acc)
-      | c when is_quote c -> go (close_quote s i + 1) (Word :: acc)
+      | c when is_quote c -> go (Scan.close_quote s i + 1) (Word :: acc)
       | _ ->
           let j = ref i in
           while
@@ -180,8 +144,8 @@ let read_term s i =
   let i = skip_blanks s i in
   if i >= n then None
   else if is_quote s.[i] then
-    let text, j = delimited s i in
-    Some { text; quoted = true; stop = min n (j + 1) }
+    let text, stop = Scan.quoted s i in
+    Some { text; quoted = true; stop }
   else
     let j = ref i in
     while !j < n && not (is_blank s.[!j]) do

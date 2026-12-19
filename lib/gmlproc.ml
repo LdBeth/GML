@@ -98,8 +98,8 @@ let is_elem_kw k =
    for OFF ([Ctx.gs_prefix]).  EXT: the initial setting, not in LR
    Rel 4, is the direct mapping: start tag x to APF x, end tag x to APF
    ex. *)
-let prefixes ctx = ctx.Ctx.gs_prefix
-let set_prefixes ctx v = ctx.Ctx.gs_prefix <- v
+let prefixes ctx = ctx.Ctx.gml.gs_prefix
+let set_prefixes ctx v = ctx.Ctx.gml.gs_prefix <- v
 
 (* ---- APF lookup ---------------------------------------------------------- *)
 
@@ -110,7 +110,7 @@ let set_prefixes ctx v = ctx.Ctx.gs_prefix <- v
    p.21, so DCF documents cannot tell.)
    DCF-VERIFY (not in LR Rel 4): an APF macro under .ms off. *)
 let find_named ctx name =
-  match Macro.find ctx.Ctx.macros name with
+  match Macro.find ctx.Ctx.mac.store name with
   | Some m -> Some (Apf_macro (String.lowercase_ascii name, m))
   | None -> (
       let k = String.lowercase_ascii name in
@@ -125,13 +125,13 @@ let find_named ctx name =
    (None: class mapping; "." NULL) and its rule keywords ([]: the
    current [.gs rules]). *)
 let assoc_side ctx ~is_end name =
-  match Hashtbl.find_opt ctx.Ctx.assocs name with
+  match Hashtbl.find_opt ctx.Ctx.gml.assocs name with
   | Some a -> if is_end then (a.Ctx.endapf, a.endrules) else (a.apf, a.arules)
   | None -> (None, [])
 
 (** APF and rules for tag [name] (lowercase). *)
 let lookup ctx ~is_end name =
-  let base = if is_end then ctx.Ctx.end_rules else ctx.Ctx.tag_rules in
+  let base = if is_end then ctx.Ctx.gml.end_rules else ctx.Ctx.gml.tag_rules in
   let explicit, kws = assoc_side ctx ~is_end name in
   let rules = rules_or_base base kws in
   let apf =
@@ -156,9 +156,9 @@ let is_blank_string s = String.for_all Tagscan.is_blank s
    residual text is substituted on its own, without the extended symbol
    rule. *)
 let substitute ctx s =
-  if ctx.Ctx.subst_on then Subst.string ~defer:true ctx s else s
+  if ctx.Ctx.subst.on then Subst.string ~defer:true ctx s else s
 
-let warn_on ctx = ctx.Ctx.tag_scan = Ctx.Tags_on
+let warn_on ctx = ctx.Ctx.gml.tag_scan = Ctx.Tags_on
 
 (* The tag as written, for messages. *)
 let written s (f : Tagscan.found) = String.sub s f.at (f.after - f.at)
@@ -216,7 +216,7 @@ let xml_attrs ctx tag named vats =
    it is left empty, a marker, and the APF's output and the text follow
    it.  EXT: the automatic element. *)
 let no_end ctx name =
-  match Hashtbl.find_opt ctx.Ctx.assocs name with
+  match Hashtbl.find_opt ctx.Ctx.gml.assocs name with
   | Some { Ctx.endapf = None; _ } ->
       not
         (Doc.has_model ctx.Ctx.doc name
@@ -312,7 +312,7 @@ type decision = As_text | Tag of Tagscan.found * apf option * Ctx.rules
 
 let undefined ctx s (f : Tagscan.found) rules =
   let src = written s f in
-  match ctx.Ctx.undef_tags with
+  match ctx.Ctx.gml.undef_tags with
   | Ctx.Undef_text ->
       (* an error message and the tag is text (SH35-0050 p.8; SH35-0069
        p.295 says a warning); none under .gs tag onno (p.295) *)
@@ -349,7 +349,7 @@ let final ctx ~plain (p : Input.piece) seg =
     one after a tag (see [Input.piece]). *)
 let rec text ctx ~plain (p : Input.piece) s =
   let d =
-    if ctx.Ctx.tag_scan = Ctx.Tags_off then None
+    if ctx.Ctx.gml.tag_scan = Ctx.Tags_off then None
     else Tagscan.delims_of ctx.Ctx.chars
   in
   match d with
@@ -403,7 +403,7 @@ and markup ctx d (f : Tagscan.found) (rules : Ctx.rules) s =
 and tag ctx d (f : Tagscan.found) apf (rules : Ctx.rules) s ~had_text ~eol =
   let src = written s f in
   (* 1. purge the attribute stack *)
-  ctx.Ctx.gml_attrs <- [];
+  ctx.Ctx.gml.attrs <- [];
   (* 2. attributes *)
   let attrs, after, at_eol = markup ctx d f rules s in
   (* 3. residual text: up to the next tag or the end of the line; the
@@ -427,7 +427,7 @@ and tag ctx d (f : Tagscan.found) apf (rules : Ctx.rules) s ~had_text ~eol =
         | Tagscan.Vat w -> Either.Right w)
       attrs
   in
-  ctx.gml_attrs <- named;
+  ctx.gml.attrs <- named;
   (* our automatic element *)
   (* an end tag whose rules say noelem leaves the element to its APF
      ([.xe]), so that the APF's output can still go inside it *)
@@ -438,9 +438,9 @@ and tag ctx d (f : Tagscan.found) apf (rules : Ctx.rules) s ~had_text ~eol =
     if rules.elem && not deferred then
       close_auto ctx src f.name ~has_apf:(apf <> None))
   else if rules.elem then open_auto ctx f.name named vats;
-  ctx.last_tag <-
+  ctx.gml.last_tag <-
     String.sub s (f.after - String.length f.name) (String.length f.name);
-  ctx.last_tagd <-
+  ctx.gml.last_tagd <-
     (if f.is_end then ctx.chars.Chars.gml_end
      else Ctx.char_value ctx.chars.Chars.gml_delim);
   (* the rest of the line after the residual text, then the residual
@@ -451,7 +451,7 @@ and tag ctx d (f : Tagscan.found) apf (rules : Ctx.rules) s ~had_text ~eol =
         (Input.push_residual ctx.input r ctx.loc
            { Input.had_text = had_text || not (is_blank_string residual); eol }))
     remainder;
-  ctx.residual <-
+  ctx.gml.residual <-
     Some
       (Input.push_residual ctx.input residual ctx.loc
          { Input.had_text; eol = eol && remainder = None });
@@ -463,7 +463,7 @@ and tag ctx d (f : Tagscan.found) apf (rules : Ctx.rules) s ~had_text ~eol =
 
 (* ---- control words --------------------------------------------------------- *)
 
-let words = Control.words
+let words = Scan.words
 
 (* Words and parenthesised groups: "a (b c) d" -> [W a; G [b; c]; W d]. *)
 type item = W of string | G of string list
@@ -489,7 +489,7 @@ let items s =
   go 0 []
 
 let check_rules ctx cw g k =
-  match apply_rules ctx.Ctx.tag_rules g with
+  match apply_rules ctx.Ctx.gml.tag_rules g with
   | Ok _ -> k ()
   | Error kw -> Ctx.error ctx ".%s: unknown rule %s" cw kw
 
@@ -558,19 +558,21 @@ let aa ctx ops =
         let eg, r = take_rules r in
         let opt = Option.value ~default:[] in
         if r <> [] then Ctx.error ctx ".aa %s: too many operands" t
-        else if rest = [] then Hashtbl.remove ctx.Ctx.assocs key
+        else if rest = [] then Hashtbl.remove ctx.Ctx.gml.assocs key
         else
           check_rules ctx "aa" (opt g) (fun () ->
               check_rules ctx "aa" (opt eg) (fun () ->
                   let side is_end = assoc_side ctx ~is_end key in
-                  let apf, arules = aa_side ctx.tag_rules (side false) op g in
+                  let apf, arules =
+                    aa_side ctx.gml.tag_rules (side false) op g
+                  in
                   let endapf, endrules =
-                    aa_side ctx.end_rules (side true) eop eg
+                    aa_side ctx.gml.end_rules (side true) eop eg
                   in
                   if apf = None && arules = [] && endapf = None && endrules = []
-                  then Hashtbl.remove ctx.assocs key
+                  then Hashtbl.remove ctx.gml.assocs key
                   else
-                    Hashtbl.replace ctx.assocs key
+                    Hashtbl.replace ctx.gml.assocs key
                       { Ctx.apf; arules; endapf; endrules }))
       end
 
@@ -591,7 +593,7 @@ let gs_rules ctx ops =
           List.find_map
             (function
               | G g -> (
-                  match apply_rules ctx.Ctx.tag_rules g with
+                  match apply_rules ctx.Ctx.gml.tag_rules g with
                   | Error kw -> Some kw
                   | Ok _ -> None)
               | W _ -> None)
@@ -608,8 +610,11 @@ let gs_rules ctx ops =
             List.iteri
               (fun i it ->
                 if i = 0 then
-                  ctx.Ctx.tag_rules <- set ctx.tag_rules default_tag_rules it
-                else ctx.end_rules <- set ctx.end_rules default_end_rules it)
+                  ctx.Ctx.gml.tag_rules <-
+                    set ctx.gml.tag_rules default_tag_rules it
+                else
+                  ctx.gml.end_rules <-
+                    set ctx.gml.end_rules default_end_rules it)
               its)
 
 (* "name [as x] name [as x] ..." *)
@@ -624,7 +629,7 @@ let rec name_as = function
    order written; [absent]: a name not on the stack once, with the null
    string), else in the order of the stack.  No names: all of them. *)
 let selected ?(absent = false) ctx args =
-  let stack = ctx.Ctx.gml_attrs in
+  let stack = ctx.Ctx.gml.attrs in
   let all p =
     List.filter_map
       (fun (k, v) -> if p k then Some (k, None, v) else None)
@@ -651,8 +656,8 @@ let selected ?(absent = false) ctx args =
 
 (* Processed attributes are deleted from the stack (LR p.184). *)
 let drop ctx keys =
-  ctx.Ctx.gml_attrs <-
-    List.filter (fun (k, _) -> not (List.mem k keys)) ctx.Ctx.gml_attrs
+  ctx.Ctx.gml.attrs <-
+    List.filter (fun (k, _) -> not (List.mem k keys)) ctx.Ctx.gml.attrs
 
 let keys l = List.map (fun (k, _, _) -> k) l
 
@@ -721,8 +726,9 @@ let snap ctx tags =
   let show (r : Ctx.rules) =
     String.concat " " (dcf_keywords r @ if r.elem then [] else [ "noelem" ])
   in
-  Ctx.info ctx ".gs snap: rules (%s) (%s)" (show ctx.Ctx.tag_rules)
-    (show ctx.end_rules);
+  Ctx.info ctx ".gs snap: rules (%s) (%s)"
+    (show ctx.Ctx.gml.tag_rules)
+    (show ctx.gml.end_rules);
   List.iter
     (fun t ->
       let k = String.lowercase_ascii t in
@@ -738,33 +744,18 @@ let snap ctx tags =
       Ctx.info ctx ".gs snap: %s: %s, end tag: %s" k (one false) (one true))
     tags
 
-(* The residual text of the current tag, if not yet processed. *)
-let residual ctx =
-  match ctx.Ctx.residual with
-  | Some l when l.Input.pos = 0 -> Some l
-  | _ -> None
-
 let set_sym ctx cw sym v =
   match Ctx.Sym.set ctx sym v with
   | Ok () -> ()
   | Error e -> Ctx.error ctx ".gs %s: %s" cw e
 
-(* The operand string after the first word. *)
-let after_word s =
-  let i = Tagscan.skip_blanks s 0 in
-  let n = String.length s in
-  let j = ref i in
-  while !j < n && not (Tagscan.is_blank s.[!j]) do
-    incr j
-  done;
-  let k = if !j < n then !j + 1 else !j in
-  String.sub s k (n - k)
+let after_word = Scan.after_word
 
 (* Scan [s] for attributes under the start-tag rules: they go on the
    attribute stack, the residual text is returned (LR p.184).
    DCF-VERIFY (not in LR Rel 4): value attributes are dropped. *)
 let scan_string ctx s =
-  let r = ctx.Ctx.tag_rules in
+  let r = ctx.Ctx.gml.tag_rules in
   if not r.att then s
   else begin
     let d =
@@ -775,8 +766,8 @@ let scan_string ctx s =
     in
     let res = Tagscan.attributes d ~att:r.att ~vat:r.vat ~stop:r.stop s 0 in
     scan_messages ctx ".gs scan" r res;
-    ctx.gml_attrs <-
-      ctx.gml_attrs
+    ctx.gml.attrs <-
+      ctx.gml.attrs
       @ List.filter_map
           (function
             | Tagscan.Named (k, v) -> Some (k, v) | Tagscan.Vat _ -> None)
@@ -793,27 +784,26 @@ let scan_string ctx s =
 let scan_copy ctx cw ~remove ops =
   match words ops with
   | [] -> Ctx.error ctx ".gs %s: symbol name expected" cw
-  | [ sym ] -> (
-      match residual ctx with
-      | Some l ->
-          let t, loc, k = l.Input.src.(0) in
-          set_sym ctx cw sym t;
-          if remove then l.src.(0) <- ("", loc, k)
-      | None -> set_sym ctx cw sym "")
+  | [ sym ] ->
+      let v =
+        Option.value ~default:""
+          (Option.bind ctx.Ctx.gml.residual (Input.read_residual ~remove))
+      in
+      set_sym ctx cw sym v
   | sym :: _ -> set_sym ctx cw sym (scan_string ctx (after_word ops))
 
 (* .gs insert text: before the residual text, with continuation (no
    blank is added); with no residual text, as text now (LR p.187). *)
 let insert ctx text =
-  match residual ctx with
-  | Some l ->
-      let t, loc, k = l.Input.src.(0) in
-      l.src.(0) <- (text ^ t, loc, k)
-  | None ->
-      if text <> "" then
-        Input.push_back ctx.Ctx.input
-          ~kind:(Input.Residual { Input.had_text = false; eol = true })
-          text ctx.loc
+  let prepended =
+    match ctx.Ctx.gml.residual with
+    | Some l -> Input.prepend_residual l text
+    | None -> false
+  in
+  if (not prepended) && text <> "" then
+    Input.push_back ctx.Ctx.input
+      ~kind:(Input.Residual { Input.had_text = false; eol = true })
+      text ctx.loc
 
 (* .gs args v1 v2 ... (LR p.187, SH35-0050 p.17, p.28-29): the operands
    become the local argument symbols of the current macro (or of the
@@ -835,7 +825,7 @@ let args_tokens s =
     let i = Tagscan.skip_blanks s i in
     if i >= n then List.rev acc
     else if s.[i] = '\'' then
-      let v, j = Macro.quoted s i in
+      let v, j = Scan.quoted s i in
       go j (v :: acc)
     else begin
       let j = ref i in
@@ -904,7 +894,7 @@ let qatt ctx = function
           ignore (Ctx.Sym.unset ctx sym);
           List.iter
             (fun n ->
-              if not (List.mem_assoc (String.uppercase_ascii n) ctx.gml_attrs)
+              if not (List.mem_assoc (String.uppercase_ascii n) ctx.gml.attrs)
               then
                 match Ctx.Sym.append ctx sym n with
                 | Ok () -> ()
@@ -990,9 +980,9 @@ let gs ctx ops =
       match
         (String.lowercase_ascii w, List.map String.lowercase_ascii args)
       with
-      | "tag", [ "on" ] -> ctx.Ctx.tag_scan <- Ctx.Tags_on
-      | "tag", [ "onno" ] -> ctx.tag_scan <- Ctx.Tags_onno
-      | "tag", [ "off" ] -> ctx.tag_scan <- Ctx.Tags_off
+      | "tag", [ "on" ] -> ctx.Ctx.gml.tag_scan <- Ctx.Tags_on
+      | "tag", [ "onno" ] -> ctx.gml.tag_scan <- Ctx.Tags_onno
+      | "tag", [ "off" ] -> ctx.gml.tag_scan <- Ctx.Tags_off
       | "tag", _ -> Ctx.error ctx ".gs tag: ON, ONNO or OFF expected"
       | "rules", _ -> gs_rules ctx (after_word ops)
       | "prefix", _ -> gs_prefix ctx args
@@ -1010,6 +1000,6 @@ let gs ctx ops =
       | "hctr", _ -> hctr ctx args
       | s, _ -> Ctx.warn ctx "unsupported .gs service %s" s)
 
-let install ctx =
-  Ctx.register ctx "gs" gs;
-  Ctx.register ctx "aa" aa
+let table = [ ("gs", gs); ("aa", aa) ]
+let names = List.map fst table
+let install ctx = List.iter (fun (n, f) -> Ctx.register ctx n f) table

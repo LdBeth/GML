@@ -110,11 +110,11 @@ let initial_fmt () =
     right_tmp = None;
     offset = Units.zero;
     ll = None;
-    fill = true;
-    align = "justify";
-    overdraw = "extend";
+    fill = Node.P.initial_fill;
+    align = Node.P.align.initial;
+    overdraw = Node.P.overdraw.initial;
     fonts = [];
-    hyph = false;
+    hyph = Node.P.initial_hyph;
     rc = initial_rc;
   }
 
@@ -123,6 +123,14 @@ let copy_fmt (f : fmt) = { f with left = f.left }
 (** The margin a side has apart from FOR/AFTER distances (which only the backend
     measures): the temporary indention until changed, else the permanent one. *)
 let margin perm tmp = Option.value tmp ~default:perm
+
+(** Format mode attributes for [.fo], [.nf], [.ju] and [.re]. *)
+let mode_attrs (st : fmt) =
+  [
+    ("fill", if st.fill then "yes" else "no");
+    ("align", st.align);
+    ("overdraw", st.overdraw);
+  ]
 
 type saved = {
   env : string;  (** the [.sa] name, upper case; "" without one *)
@@ -138,47 +146,45 @@ type saved = {
 type cs_entry = { section : int; ignored : bool; cs_from : Loc.t }
 (** The open conditional sections ([.cs n on]), innermost first. *)
 
-type t = {
-  chars : Chars.t;
-  input : Input.t;
-  doc : Doc.t;
-  diag : Loc.diag;
-  include_path : string list;  (** -I directories *)
-  mutable sets : (string * string) list;
-      (** -set sym=val, in command-line order; [Interp.run] makes them global
-          symbols *)
-  mutable sys_sets : (string * string) list;
-      (** -set values of system symbols (normalised names): they override the
-          computed value ([system_symbol]) *)
-  words : (string, word) Hashtbl.t;  (** native control words *)
-  mutable loc : Loc.t;  (** location of the current line *)
-  syms : Symbols.t;
-  mutable subst_on : bool;  (** [.su on|off] *)
-  mutable su_lines : int;
+(* ---- subsystem states --------------------------------------------------- *)
+
+type subst_state = {
+  mutable on : bool;  (** [.su on|off]; initially ON (SH35-0069 p.230) *)
+  mutable lines : int;
       (** [.su n]: lines still to be substituted before substitution goes off
           (0: not counting) *)
   mutable line_substituted : bool;
       (** the line being dispatched was substituted (with [.su off] [.se] and
           [.if] substitute their operands themselves) *)
-  mutable ret : int;  (** [&$RET] *)
-  cs_modes : (int, bool) Hashtbl.t;  (** [.cs n ignore] (true) / include *)
-  mutable cs_open : cs_entry list;  (** open conditional sections *)
-  mutable cs_frames : int list;
+}
+(** Symbol substitution state ([.su]). *)
+
+type cs_state = {
+  modes : (int, bool) Hashtbl.t;  (** [.cs n ignore] (true) / include *)
+  mutable open_ : cs_entry list;  (** open conditional sections *)
+  mutable frames : int list;
       (** the file and macro frames ([Input.frame_ids]) on the stack when the
           outermost ignored section began: their lines are in the section; the
           lines of macros invoked from it (new frames: the APFs of its tags) are
           processed *)
-  macros : Macro.store;
-  mutable ms_on : bool;  (** [.ms on|off] *)
+}
+(** Conditional section state ([.cs]). *)
+
+type macro_state = {
+  store : Macro.store;
+  mutable ms_on : bool;
+      (** [.ms on|off]; initially OFF (SH35-0069 p.271: .ms on must be given
+          explicitly) *)
   mutable capture : capture option;  (** [.dm name on] in progress *)
-  mutable max_macro_depth : int;  (** nesting limit of macro calls *)
+  mutable max_depth : int;  (** nesting limit of macro calls *)
   mutable go_count : int;  (** [.go] jumps so far *)
   mutable max_go : int;  (** limit on [.go] jumps *)
-  mutable profile_id : int;  (** frame id of the -profile file *)
-  mutable epifile : (string * string array * int) option;
-      (** the rest of the profile after its [.ef] (path, lines, index) *)
-  warned : (string, unit) Hashtbl.t;  (** one-time warnings given *)
-  mutable tag_scan : tag_scan;  (** [.gs tag on|onno|off] *)
+}
+(** Macro store, capture, and [.go] loop limit. *)
+
+type gml_state = {
+  mutable tag_scan : tag_scan;
+      (** [.gs tag on|onno|off]; initially OFF (SH35-0069 p.287) *)
   mutable tag_rules : rules;  (** [.gs rules (tags) ...] *)
   mutable end_rules : rules;  (** [.gs rules ... (end tags)] *)
   mutable gs_prefix : string option * string option;
@@ -186,38 +192,29 @@ type t = {
           prefixes of the APF names, None for OFF *)
   assocs : (string, assoc) Hashtbl.t;  (** [.aa], by lowercase tag name *)
   mutable undef_tags : undef_tags;
-  mutable gml_attrs : (string * string) list;
+  mutable attrs : (string * string) list;
       (** the attribute stack: name=value attributes of the last tag, names
           uppercase, in order; purged by the next tag (p.291) *)
   mutable residual : Input.lines_frame option;
       (** the residual text of the last tag ([.gs scan/copy/insert]) *)
-  mutable process : t -> mode -> string -> unit;
-      (** the line processor ([Interp.process]) *)
-  mutable symval : t -> string -> unit;
-      (** puts out the hint [gml:symval] for the global symbol named, which
-          changed and is referred to in a running heading or footing ([Sym]'s
-          [changed]); installed by [Interp.create], like [process]: the value is
-          substituted ([Subst], which is above this module) *)
-  fmt : fmt;  (** formatting state ([Hints]) *)
-  mutable saved : saved list;
-      (** environments saved by [.sa] (and by [.fn on]), innermost first *)
-  hctr : Headctr.t;  (** the head-level counter ([.gs hctr], [.dh n num]) *)
-  dh_num : (int, unit) Hashtbl.t;  (** head levels defined NUM ([.dh]) *)
-  toc : Toc.t;
-      (** table of contents entries and definitions ([.dh], [.hn], [.pt], [.tc])
-      *)
-  mutable literal : int;
-      (** [.li]: input lines still to be taken literally; -1: [.li on] *)
   mutable last_tag : string;  (** [&$TAG] *)
   mutable last_tagd : string;  (** [&$TAGD] *)
-  mutable libs : string list;
+}
+(** GML tag-to-APF mapping and attribute stack ([.gs], [.aa]). *)
+
+type lib_state = {
+  mutable dirs : string list;
       (** [-lib] directories, searched in order ([Library]) *)
-  mutable ly_mac : bool;  (** [.ly on|mac]: search for macros *)
-  mutable ly_sym : bool;  (** [.ly on|sym]: search for symbols *)
-  lib_members : (string, string array option) Hashtbl.t;
+  mutable mac : bool;  (** [.ly on|mac]: search for macros *)
+  mutable sym : bool;  (** [.ly on|sym]: search for symbols *)
+  members : (string, string array option) Hashtbl.t;
       (** library members read so far, by member name; [None]: not found *)
-  mutable pass : int;  (** [&$PASS]: this formatting pass (gml -pass) *)
-  mutable passes : int;
+}
+(** Macro and symbol library state ([-lib], [.ly]). *)
+
+type pass_state = {
+  mutable current : int;  (** [&$PASS]: this formatting pass (gml -pass) *)
+  mutable total : int;
       (** the number of formatting passes (gml -passes; SCRIPT's FPASSES(n),
           TWOPASS = FPASSES(2), LR p.35): [&$PSNO] is it, [&$TWO] is 1 when it
           is 2 (LR p.444) *)
@@ -255,6 +252,54 @@ type t = {
       (** a coupling file of the pass model (the aux file, the symbol file) is
           being imbedded ([Aux.imbed]): its [.se] names may be longer than ten
           characters *)
+}
+(** Multi-pass state and layout-engine page queries. *)
+
+(* ---- context ------------------------------------------------------------ *)
+
+type t = {
+  chars : Chars.t;
+  input : Input.t;
+  doc : Doc.t;
+  diag : Loc.diag;
+  include_path : string list;  (** -I directories *)
+  mutable sets : (string * string) list;
+      (** -set sym=val, in command-line order; [Interp.run] makes them global
+          symbols *)
+  mutable sys_sets : (string * string) list;
+      (** -set values of system symbols (normalised names): they override the
+          computed value ([system_symbol]) *)
+  words : (string, word) Hashtbl.t;  (** native control words *)
+  mutable loc : Loc.t;  (** location of the current line *)
+  syms : Symbols.t;
+  mutable ret : int;  (** [&$RET] *)
+  mutable profile_id : int;  (** frame id of the -profile file *)
+  mutable epifile : (string * string array * int) option;
+      (** the rest of the profile after its [.ef] (path, lines, index) *)
+  warned : (string, unit) Hashtbl.t;  (** one-time warnings given *)
+  mutable literal : int;
+      (** [.li]: input lines still to be taken literally; -1: [.li on] *)
+  fmt : fmt;  (** formatting state ([Hints]) *)
+  mutable saved : saved list;
+      (** environments saved by [.sa] (and by [.fn on]), innermost first *)
+  hctr : Headctr.t;  (** the head-level counter ([.gs hctr], [.dh n num]) *)
+  dh_num : (int, unit) Hashtbl.t;  (** head levels defined NUM ([.dh]) *)
+  toc : Toc.t;
+      (** table of contents entries and definitions ([.dh], [.hn], [.pt], [.tc])
+      *)
+  subst : subst_state;
+  cs : cs_state;
+  mac : macro_state;
+  gml : gml_state;
+  lib : lib_state;
+  pass : pass_state;
+  mutable process : t -> mode -> string -> unit;
+      (** the line processor ([Interp.process]) *)
+  mutable symval : t -> string -> unit;
+      (** puts out the hint [gml:symval] for the global symbol named, which
+          changed and is referred to in a running heading or footing ([Sym]'s
+          [changed]); installed by [Interp.create], like [process]: the value is
+          substituted ([Subst], which is above this module) *)
 }
 
 and word = { run : t -> string -> unit  (** receives the operands *) }
@@ -326,7 +371,7 @@ let system_value ctx name sub =
       | "$EGML" -> Some ctx.chars.Chars.gml_end
       | "$RB" -> Some ctx.chars.Chars.rb
       | "$PS" -> Some (String.make 1 ctx.chars.Chars.ps)
-      | "$SU" -> Some (if ctx.subst_on then "ON" else "OFF")
+      | "$SU" -> Some (if ctx.subst.on then "ON" else "OFF")
       | "$TAB" -> Some "\t" (* the tab character (SH35-0069 p.85, p.246) *)
       | "$BS" -> Some "\b" (* backspace, EBCDIC 16 *)
       | "$ENV" -> Some "BODY" (* modern edge: no keeps, floats, footnotes *)
@@ -338,8 +383,8 @@ let system_value ctx name sub =
       | "$LST" -> Some "0"
       (* the last GML tag found, as written, and its delimiter (LR p.446).
          DCF-VERIFY: the case of the name (not in LR Rel 4). *)
-      | "$TAG" -> Some ctx.last_tag
-      | "$TAGD" -> Some ctx.last_tagd
+      | "$TAG" -> Some ctx.gml.last_tag
+      | "$TAGD" -> Some ctx.gml.last_tagd
       (* output device (LR p.443, Table 18): a 3800 printer, written to a
          file *)
       | "$PDEV" -> Some "3800"
@@ -353,12 +398,12 @@ let system_value ctx name sub =
       (* the passes (FPASSES(n), TWOPASS = FPASSES(2), LR p.35, p.444):
          &$PASS this pass, &$PSNO the number requested, &$TWO 1 only for
          two passes *)
-      | "$PASS" -> Some (string_of_int ctx.pass)
-      | "$PSNO" -> Some (string_of_int ctx.passes)
-      | "$TWO" -> Some (if ctx.passes = 2 then "1" else "0")
+      | "$PASS" -> Some (string_of_int ctx.pass.current)
+      | "$PSNO" -> Some (string_of_int ctx.pass.total)
+      | "$TWO" -> Some (if ctx.pass.total = 2 then "1" else "0")
       | "$UNF" | "$DDUT" | "$BE" | "$BO" -> Some "0"
       | "$INDX" -> Some "1"
-      | "$LIB" -> Some (if ctx.libs = [] then "0" else "1")
+      | "$LIB" -> Some (if ctx.lib.dirs = [] then "0" else "1")
       | "$PRT" -> Some "ON"
       | "$PARM" -> Some "DEVICE 3800N6 INDEX"
       (* page characteristics (LR p.445, Table 20): figure spaces and
@@ -385,25 +430,7 @@ let system_value ctx name sub =
    what=pn|lc at the output cursor (the place in the text where the
    line is processed); TeX answers in the aux file (gml.tex <?pn|lc ID>:
    pn the page that place is put out on, lc the lines left on the page
-   there), and the next pass answers from it ([page_query]).
-
-   The id is qF.L.N: the N-th question asked while line L of input file
-   F is processed (the topmost file on the input stack: for an APF, the
-   document line with the tag), F counting the files in the order of
-   their first question).  Two passes that take the
-   same decisions ask the same questions with the same ids; a pass that
-   takes another decision on a line (a forward reference resolved on
-   pass 2 asks for the page where it is) shifts only the ids of that
-   line, so the other answers stay right (a plain counter would make
-   every later answer wrong for one more pass).  Every reference asks:
-   a .se x = &$PN in a macro asks once per call, which is right (each
-   call is at another place); a reference whose value is only tested
-   is a question nobody needs, harmless.  No question in ignored output
-   (.cs ignore: no hint), nor for a value given by -set.
-
-   The question is also noted in [line_queries]: a [.se] of a global
-   symbol to its answer (and nothing else) gives the symbol a page
-   provenance ([page_syms], Control.se). *)
+   there), and the next pass answers from it ([page_query]). *)
 let query_id ctx =
   let path, line =
     match Input.current_file ctx.input with
@@ -411,26 +438,26 @@ let query_id ctx =
     | None -> ("", 0)
   in
   let f =
-    match Hashtbl.find_opt ctx.query_files path with
+    match Hashtbl.find_opt ctx.pass.query_files path with
     | Some f -> f
     | None ->
-        let f = Hashtbl.length ctx.query_files + 1 in
-        Hashtbl.add ctx.query_files path f;
+        let f = Hashtbl.length ctx.pass.query_files + 1 in
+        Hashtbl.add ctx.pass.query_files path f;
         f
   in
   let key = Printf.sprintf "%d.%d" f line in
-  let n = 1 + Option.value (Hashtbl.find_opt ctx.query_lines key) ~default:0 in
-  Hashtbl.replace ctx.query_lines key n;
+  let n =
+    1 + Option.value (Hashtbl.find_opt ctx.pass.query_lines key) ~default:0
+  in
+  Hashtbl.replace ctx.pass.query_lines key n;
   Printf.sprintf "q%s.%d" key n
 
-let query_node =
-  Node.declare ~brk:Node.No ~from:"&$PN or &$LC under gml -aux"
-    (Node.event "query")
+let query_node = Node.N.query
 
 let query ctx name v =
-  match (name, ctx.page_query) with
+  match (name, ctx.pass.page_query) with
   | ("$PN" | "$LC"), Some answer
-    when (not ctx.doc.Doc.mute) && not (List.mem_assoc name ctx.sys_sets) ->
+    when (not (Doc.muted ctx.doc)) && not (List.mem_assoc name ctx.sys_sets) ->
       let id = query_id ctx in
       Doc.hint ctx.doc query_node.Node.name
         [
@@ -439,7 +466,7 @@ let query ctx name v =
           ("break", "no");
         ];
       let a = Option.value (answer id) ~default:v in
-      ctx.line_queries <- (id, a, v) :: ctx.line_queries;
+      ctx.pass.line_queries <- (id, a, v) :: ctx.pass.line_queries;
       a
   | _ -> v
 
@@ -449,16 +476,7 @@ let system_symbol ctx name sub =
   | _ -> system_value ctx name sub
 
 (** The operations on the symbol table ([Symbols.Make]) for this context:
-    [Sym.get ctx name], [Sym.set ctx name v] ... What they need of the
-    interpreter is given here, once: nothing is installed later.
-
-    - the local scope is that of the macro on top of the input stack;
-    - a system symbol is computed ([system_symbol]), [&$PN] and [&$LC] being
-      questions under the pass model ([query]);
-    - no stored value holds a deferred reference of a running heading
-      ([Doc.symref]);
-    - a change of a symbol referred to in a running heading or footing
-      ([Doc.tracked]) is the hint gml:symval ([symval]). *)
+    [Sym.get ctx name], [Sym.set ctx name v] ... *)
 module Sym = Symbols.Make (struct
   type env = t
 
@@ -487,69 +505,74 @@ let create ?(include_path = []) () =
       words = Hashtbl.create 64;
       loc = Loc.none;
       syms = Symbols.create ();
-      subst_on = true;
-      (* SH35-0069 p.230: ON is the initial value *)
-      su_lines = 0;
-      line_substituted = true;
       ret = 0;
-      cs_modes = Hashtbl.create 9;
-      cs_open = [];
-      cs_frames = [];
-      macros = Macro.create ();
-      ms_on = false;
-      (* SH35-0069 p.271: .ms on must be given explicitly *)
-      capture = None;
-      max_macro_depth = 100;
-      go_count = 0;
-      max_go = 100_000;
       profile_id = -1;
       epifile = None;
       warned = Hashtbl.create 4;
-      tag_scan = Tags_off;
-      (* SH35-0069 p.287: enabled by .gs tag on *)
-      (* the default rules (att novat stop nomsg) (noatt) (LR p.62,
-         p.185; SH35-0069 p.291) *)
-      tag_rules =
-        { att = true; vat = false; stop = true; msg = false; elem = true };
-      end_rules =
-        { att = false; vat = false; stop = true; msg = false; elem = true };
-      (* EXT: the initial class mapping, not in LR Rel 4, is the direct
-         one: start tag x to APF x, end tag x to APF ex *)
-      gs_prefix = (Some "", Some "e");
-      assocs = Hashtbl.create 16;
-      undef_tags = Undef_text;
-      gml_attrs = [];
-      residual = None;
-      process = (fun _ _ _ -> ());
-      symval = (fun _ _ -> invalid_arg "Ctx.symval: not installed");
+      literal = 0;
       fmt = initial_fmt ();
       saved = [];
       hctr = Headctr.create ();
       dh_num = Hashtbl.create 7;
       toc = Toc.create ();
-      literal = 0;
-      last_tag = "";
-      last_tagd = "";
-      libs = [];
-      ly_mac = false;
-      (* SH35-0069 p.240: the initial setting is OFF *)
-      ly_sym = false;
-      lib_members = Hashtbl.create 16;
-      pass = 1;
-      passes = 1;
-      query_files = Hashtbl.create 4;
-      query_lines = Hashtbl.create 64;
-      page_query = None;
-      line_queries = [];
-      page_syms = Hashtbl.create 16;
-      page_of = (fun _ -> None);
-      coupling = false;
+      subst = { on = true; lines = 0; line_substituted = true };
+      cs = { modes = Hashtbl.create 9; open_ = []; frames = [] };
+      mac =
+        {
+          store = Macro.create ();
+          ms_on = false;
+          capture = None;
+          max_depth = 100;
+          go_count = 0;
+          max_go = 100_000;
+        };
+      gml =
+        {
+          tag_scan = Tags_off;
+          (* the default rules (att novat stop nomsg) (noatt) (LR p.62,
+             p.185; SH35-0069 p.291) *)
+          tag_rules =
+            { att = true; vat = false; stop = true; msg = false; elem = true };
+          end_rules =
+            { att = false; vat = false; stop = true; msg = false; elem = true };
+          (* EXT: the initial class mapping, not in LR Rel 4, is the direct
+             one: start tag x to APF x, end tag x to APF ex *)
+          gs_prefix = (Some "", Some "e");
+          assocs = Hashtbl.create 16;
+          undef_tags = Undef_text;
+          attrs = [];
+          residual = None;
+          last_tag = "";
+          last_tagd = "";
+        };
+      lib =
+        {
+          dirs = [];
+          (* SH35-0069 p.240: the initial setting is OFF *)
+          mac = false;
+          sym = false;
+          members = Hashtbl.create 16;
+        };
+      pass =
+        {
+          current = 1;
+          total = 1;
+          query_files = Hashtbl.create 4;
+          query_lines = Hashtbl.create 64;
+          page_query = None;
+          line_queries = [];
+          page_syms = Hashtbl.create 16;
+          page_of = (fun _ -> None);
+          coupling = false;
+        };
+      process = (fun _ _ _ -> ());
+      symval = (fun _ _ -> invalid_arg "Ctx.symval: not installed");
     }
   in
-  ctx.doc.Doc.page_symbol <- (fun () -> Some ctx.chars.Chars.ps);
-  ctx.doc.Doc.report <-
-    (fun m -> Loc.report ctx.diag Loc.Warning ctx.loc "%s" m);
-  ctx.doc.Doc.here <- (fun () -> Loc.to_string ctx.loc);
+  Doc.configure ctx.doc
+    ~page_symbol:(fun () -> Some ctx.chars.Chars.ps)
+    ~report:(fun m -> Loc.report ctx.diag Loc.Warning ctx.loc "%s" m)
+    ~here:(fun () -> Loc.to_string ctx.loc);
   ctx
 
 let register ctx name run =
@@ -559,6 +582,9 @@ let info ctx fmt = Loc.report ctx.diag Loc.Info ctx.loc fmt
 let warn ctx fmt = Loc.report ctx.diag Loc.Warning ctx.loc fmt
 let error ctx fmt = Loc.report ctx.diag Loc.Error ctx.loc fmt
 let error_at ctx loc fmt = Loc.report ctx.diag Loc.Error loc fmt
+
+(** Write a [.ty] terminal message line to the diagnostic output channel. *)
+let type_line ctx s = Printf.fprintf ctx.diag.Loc.out "%s\n%!" s
 
 (** A warning given once per [key]. *)
 let warn_once ctx key fmt =
@@ -570,15 +596,24 @@ let warn_once ctx key fmt =
       end)
     fmt
 
+(** Push [text] back as one residual text line ending an input line. *)
+let push_text ctx text =
+  ignore
+    (Input.push_residual ctx.input text ctx.loc
+       { Input.had_text = false; eol = true })
+
+(** Emit a formatting hint carrying [break="yes|no"]. *)
+let emit_hint ctx name ~brk attrs = Doc.emit_hint ctx.doc name ~brk attrs
+
 (** The document builder drops all output while an ignored conditional section
     is open (see [Doc.t.mute]). *)
 let sync_mute ctx =
-  ctx.doc.Doc.mute <- List.exists (fun e -> e.ignored) ctx.cs_open
+  Doc.set_muted ctx.doc (List.exists (fun e -> e.ignored) ctx.cs.open_)
 
 (** Stop processing: the input stack is emptied. *)
 let stop ctx =
-  ctx.capture <- None;
-  ctx.cs_open <- [];
+  ctx.mac.capture <- None;
+  ctx.cs.open_ <- [];
   sync_mute ctx;
   ctx.epifile <- None;
   Input.clear ctx.input
@@ -596,9 +631,9 @@ let set_cond ctx v = Input.set_cond ctx.input v
     ([Line.control.long]). Returns the name and the operands ([&*]: what follows
     the blank after the name, p.253). *)
 let macro_of ctx (c : Line.control) =
-  if ctx.ms_on && not c.Line.quoted then
+  if ctx.mac.ms_on && not c.Line.quoted then
     Option.bind c.Line.long (fun name ->
-        Macro.find ctx.macros name
+        Macro.find ctx.mac.store name
         |> Option.map (fun m -> (name, m, Line.drop_blank c.Line.long_args)))
   else None
 

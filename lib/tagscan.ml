@@ -34,7 +34,7 @@ let delims_of (ch : Chars.t) =
     ch.Chars.gml_delim
 
 let max_name = 8
-let is_blank c = c = ' ' || c = '\t'
+let is_blank = Scan.is_blank
 let is_digit c = c >= '0' && c <= '9'
 
 let starts_with s i p =
@@ -119,33 +119,7 @@ type result = {
           p.186; taken anyway) *)
 }
 
-let skip_blanks s i =
-  let n = String.length s in
-  let i = ref i in
-  while !i < n && is_blank s.[!i] do
-    incr i
-  done;
-  !i
-
-(* A quoted value at [i], delimited by the quote s.[i] (a doubled quote
-   stands for one): contents and index after it, or None if
-   unterminated. *)
-let quoted s i =
-  let n = String.length s in
-  let q = s.[i] in
-  let b = Buffer.create 16 in
-  let rec go k =
-    if k >= n then None
-    else if s.[k] = q then
-      if k + 1 < n && s.[k + 1] = q then (
-        Buffer.add_char b q;
-        go (k + 2))
-      else Some (Buffer.contents b, k + 1)
-    else (
-      Buffer.add_char b s.[k];
-      go (k + 1))
-  in
-  go (i + 1)
+let skip_blanks = Scan.skip_blanks
 
 (* An unquoted value ends at a blank or the MCS.  DCF-VERIFY (not in LR
    Rel 4): whether the tag delimiter also ends it. *)
@@ -173,7 +147,7 @@ let token d s i =
       let name = String.uppercase_ascii (String.sub s i (j - i)) in
       let v = skip_blanks s (k + 1) in
       if v < n && s.[v] = '\'' then
-        match quoted s v with
+        match Scan.quoted_opt s v with
         | Some (value, e) -> T_named (name, value, e, false)
         | None -> T_bad n
       else
@@ -247,7 +221,7 @@ let pairs s =
         let name = String.lowercase_ascii (String.sub s i (!j - i)) in
         let v = !j + 1 in
         if v < n && (s.[v] = '\'' || s.[v] = '"') then
-          match quoted s v with
+          match Scan.quoted_opt s v with
           | None -> Error (Printf.sprintf "unterminated string in %s=" name)
           | Some (value, e) -> go e ((name, value) :: acc)
         else

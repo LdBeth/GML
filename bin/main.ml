@@ -37,22 +37,32 @@
    it (Aux.resolve_pages); -symbols-out FILE writes them at the end of
    the pass (Symbols.dump, Toc.dump). *)
 
-let usage = "usage: gml [-I dir]... [-lib dir]... [-share dir] [-profile file|name] [-set sym=val]... [-maxgo n] [-undef-tags text|element|error] [-o out.xml] [-pass k] [-passes n] [-aux file] [-symbols-in file] [-symbols-out file] input.gml"
+let usage =
+  "usage: gml [-I dir]... [-lib dir]... [-share dir] [-profile file|name] \
+   [-set sym=val]... [-maxgo n] [-undef-tags text|element|error] [-o out.xml] \
+   [-pass k] [-passes n] [-aux file] [-symbols-in file] [-symbols-out file] \
+   input.gml"
 
 let share_candidates explicit =
   let exe = Sys.executable_name in
   let exe =
-    if Filename.is_relative exe then Filename.concat (Sys.getcwd ()) exe else exe
+    if Filename.is_relative exe then Filename.concat (Sys.getcwd ()) exe
+    else exe
   in
   let real = try Unix.realpath exe with Unix.Unix_error _ -> exe in
-  let up d n = let rec go d n = if n = 0 then d else go (Filename.dirname d) (n - 1) in go d n in
+  let up d n =
+    let rec go d n = if n = 0 then d else go (Filename.dirname d) (n - 1) in
+    go d n
+  in
   let near e =
     let bin = Filename.dirname e in
-    [ Filename.concat (Filename.dirname bin) "share/gml";
+    [
+      Filename.concat (Filename.dirname bin) "share/gml";
       (* _build/default/bin/main.exe -> _build/default/share, then the
          source tree's share *)
       Filename.concat (up bin 1) "share";
-      Filename.concat (up bin 3) "share" ]
+      Filename.concat (up bin 3) "share";
+    ]
   in
   Option.to_list explicit
   @ Option.to_list (Sys.getenv_opt "GML_SHARE")
@@ -66,8 +76,8 @@ let resolve_profile share p =
   else
     List.find_map
       (fun d ->
-         let f = Filename.concat (Filename.concat d "profile") (p ^ ".gml") in
-         if is_file f then Some f else None)
+        let f = Filename.concat (Filename.concat d "profile") (p ^ ".gml") in
+        if is_file f then Some f else None)
       (share_candidates share)
 
 let () =
@@ -90,59 +100,94 @@ let () =
      stopped); 16 a terminal error, here the input, the profile or the
      output could not be opened (nothing is written); 24 incorrect
      parameters on the command line *)
-  let fail msg = Printf.eprintf "gml: error: %s\n%s\n" msg usage; exit 24 in
+  let fail msg =
+    Printf.eprintf "gml: error: %s\n%s\n" msg usage;
+    exit 24
+  in
   let add_set s =
     match String.index_opt s '=' with
     | Some i when i > 0 ->
-      sets := (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
-              :: !sets
+        sets :=
+          (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
+          :: !sets
     | _ -> fail (Printf.sprintf "-set %s: expected sym=val" s)
   in
   let spec =
-    [ ("-I", Arg.String (fun d -> includes := d :: !includes),
-       "dir  add dir to the .im/.ap search path");
-      ("-lib", Arg.String (fun d -> libs := d :: !libs),
-       "dir  add dir to the macro/symbol libraries (members NAME or NAME.scr)");
-      ("-profile", Arg.String (fun f -> profile := Some f),
-       "file|name  imbed file before the input; a name (starter) is a shipped profile");
-      ("-share", Arg.String (fun d -> share := Some d),
-       "dir  the share directory (default $GML_SHARE, or next to the executable)");
+    [
+      ( "-I",
+        Arg.String (fun d -> includes := d :: !includes),
+        "dir  add dir to the .im/.ap search path" );
+      ( "-lib",
+        Arg.String (fun d -> libs := d :: !libs),
+        "dir  add dir to the macro/symbol libraries (members NAME or NAME.scr)"
+      );
+      ( "-profile",
+        Arg.String (fun f -> profile := Some f),
+        "file|name  imbed file before the input; a name (starter) is a shipped \
+         profile" );
+      ( "-share",
+        Arg.String (fun d -> share := Some d),
+        "dir  the share directory (default $GML_SHARE, or next to the \
+         executable)" );
       ("-set", Arg.String add_set, "sym=val  set a symbol");
-      ("-maxgo", Arg.Int (fun n -> max_go := Some n),
-       "n  stop after n .go jumps (default 100000)");
-      ("-undef-tags",
-       Arg.Symbol
-         ([ "text"; "element"; "error" ],
-          fun s ->
-            undef :=
-              (match s with
-               | "element" -> Gml.Ctx.Undef_element
-               | "error" -> Gml.Ctx.Undef_error
-               | _ -> Gml.Ctx.Undef_text)),
-       "  a GML tag without APF: text (with a message, the DCF way), an element, or an error");
-      ("-o", Arg.String (fun f -> output := Some f),
-       "file  write XML to file (default stdout)");
-      ("-pass", Arg.Int (fun n -> pass := Some n), "k  this formatting pass (&$PASS)");
-      ("-passes", Arg.Int (fun n -> passes := Some n),
-       "n  the number of formatting passes (&$PSNO; &$TWO is 1 when n = 2)");
-      ("-aux", Arg.String (fun f -> aux := Some f),
-       "file  the aux file of the previous pass: &$PN and &$LC are asked of TeX");
-      ("-symbols-in", Arg.String (fun f -> sym_in := Some f),
-       "file  load the symbols of the previous pass before the profile");
-      ("-symbols-out", Arg.String (fun f -> sym_out := Some f),
-       "file  write the symbols at the end of the pass") ]
+      ( "-maxgo",
+        Arg.Int (fun n -> max_go := Some n),
+        "n  stop after n .go jumps (default 100000)" );
+      ( "-undef-tags",
+        Arg.Symbol
+          ( [ "text"; "element"; "error" ],
+            fun s ->
+              undef :=
+                match s with
+                | "element" -> Gml.Ctx.Undef_element
+                | "error" -> Gml.Ctx.Undef_error
+                | _ -> Gml.Ctx.Undef_text ),
+        "  a GML tag without APF: text (with a message, the DCF way), an \
+         element, or an error" );
+      ( "-o",
+        Arg.String (fun f -> output := Some f),
+        "file  write XML to file (default stdout)" );
+      ( "-pass",
+        Arg.Int (fun n -> pass := Some n),
+        "k  this formatting pass (&$PASS)" );
+      ( "-passes",
+        Arg.Int (fun n -> passes := Some n),
+        "n  the number of formatting passes (&$PSNO; &$TWO is 1 when n = 2)" );
+      ( "-aux",
+        Arg.String (fun f -> aux := Some f),
+        "file  the aux file of the previous pass: &$PN and &$LC are asked of \
+         TeX" );
+      ( "-symbols-in",
+        Arg.String (fun f -> sym_in := Some f),
+        "file  load the symbols of the previous pass before the profile" );
+      ( "-symbols-out",
+        Arg.String (fun f -> sym_out := Some f),
+        "file  write the symbols at the end of the pass" );
+    ]
   in
-  (try Arg.parse_argv Sys.argv spec (fun f -> let (n, _) = !inputs in inputs := (n + 1, f)) usage with
-   | Arg.Help m -> print_string m; exit 0
-   | Arg.Bad m -> prerr_string m; exit 24);
+  (try
+     Arg.parse_argv Sys.argv spec
+       (fun f ->
+         let n, _ = !inputs in
+         inputs := (n + 1, f))
+       usage
+   with
+  | Arg.Help m ->
+      print_string m;
+      exit 0
+  | Arg.Bad m ->
+      prerr_string m;
+      exit 24);
   let pass_k = Option.value !pass ~default:1 in
   let passes_n = Option.value !passes ~default:(max 1 pass_k) in
   if pass_k < 1 || passes_n < 1 || pass_k > passes_n then
-    fail (Printf.sprintf "-pass %d -passes %d: expected 1 <= k <= n" pass_k passes_n);
+    fail
+      (Printf.sprintf "-pass %d -passes %d: expected 1 <= k <= n" pass_k
+         passes_n);
   let input =
     match !inputs with
-    | (1, f) -> f
-    | (0, _) -> fail "no input file"
+    | 1, f -> f
+    | 0, _ -> fail "no input file"
     | _ -> fail "more than one input file"
   in
   (* the shipped profile directory comes last in the .im search path, so
@@ -150,65 +195,65 @@ let () =
      DSMPROF3 (SH35-0069 p.297) *)
   let shipped =
     List.find_opt Sys.file_exists
-      (List.map (fun d -> Filename.concat d "profile") (share_candidates !share))
+      (List.map
+         (fun d -> Filename.concat d "profile")
+         (share_candidates !share))
   in
   let shipped = match shipped with Some d -> [ d ] | None -> [] in
-  let ctx = Gml.Interp.create ~include_path:(List.rev !includes @ shipped) () in
-  ctx.sets <- List.rev !sets;
-  ctx.libs <- List.rev !libs;
-  List.iter
-    (fun d ->
-       if not (Sys.file_exists d && Sys.is_directory d) then
-         Gml.Ctx.warn ctx "-lib %s: not a directory" d)
-    ctx.libs;
-  Option.iter (fun n -> ctx.max_go <- n) !max_go;
-  ctx.pass <- pass_k;
-  ctx.passes <- passes_n;
+  let ctx =
+    Gml.Interp.create
+      ~include_path:(List.rev !includes @ shipped)
+      ~sets:(List.rev !sets) ~libs:(List.rev !libs) ?max_go:!max_go
+      ~undef_tags:!undef ~pass:pass_k ~passes:passes_n ()
+  in
   (* the previous pass's symbols and TOC entries, then the aux file: both
      imbedded before Interp.run, so that -set and the profile's .se lines
      win (lib/aux.ml) *)
   Option.iter (Gml.Aux.load_symbols ctx) !sym_in;
   Option.iter (Gml.Aux.load ctx) !aux;
   Gml.Aux.resolve_pages ctx;
-  ctx.undef_tags <- !undef;
-  let open_or_fail name =
-    match Gml.Input.imbed ctx.input name with
-    | Ok id -> id
-    | Error e -> Gml.Ctx.error ctx "%s" e; -1
-  in
   (* the stack is LIFO: push the input first so the profile runs before
      it; a .ef in the profile makes the rest of it the epifile, run after
      the input (SH35-0069 p.51) *)
-  ignore (open_or_fail input);
-  Option.iter
-    (fun p ->
-       match resolve_profile !share p with
-       | Some f -> ctx.profile_id <- open_or_fail f
-       | None -> Gml.Ctx.error ctx "profile %s not found (no file, no shipped profile)" p)
-    !profile;
+  let input_ok = Gml.Interp.load_input ctx input in
+  let profile_ok =
+    match !profile with
+    | None -> true
+    | Some p -> (
+        match resolve_profile !share p with
+        | Some f -> Gml.Interp.load_profile ctx f
+        | None ->
+            Gml.Ctx.error ctx
+              "profile %s not found (no file, no shipped profile)" p;
+            false)
+  in
   let write f s =
     if f = "-" then print_string s
     else
       try Out_channel.with_open_bin f (fun oc -> output_string oc s)
-      with Sys_error e -> Gml.Ctx.error ctx "%s" e; exit 16
+      with Sys_error e ->
+        Gml.Ctx.error ctx "%s" e;
+        exit 16
   in
-  if ctx.diag.errors > 0 then exit 16;
+  if (not input_ok) || (not profile_ok) || Gml.Interp.has_errors ctx then
+    exit 16;
   Gml.Interp.run ctx;
   let root = Gml.Interp.finish ctx in
   let root =
     match root with
     | Gml.Tree.Element (n, a, ch) when !pass <> None || !passes <> None ->
         Gml.Tree.Element
-          (n, a @ [ ("pass", string_of_int pass_k); ("passes", string_of_int passes_n) ], ch)
+          ( n,
+            a
+            @ [
+                ("pass", string_of_int pass_k);
+                ("passes", string_of_int passes_n);
+              ],
+            ch )
     | _ -> root
   in
-  Option.iter
-    (fun f ->
-      write f
-        (Gml.Symbols.file
-           (Gml.Symbols.dump ~pages:ctx.page_syms ctx.syms @ Gml.Toc.dump ctx.toc)))
-    !sym_out;
+  Option.iter (fun f -> write f (Gml.Interp.dump_symbols ctx)) !sym_out;
   (match !output with
-   | None -> print_string (Gml.Be_xml.document root)
-   | Some f -> write f (Gml.Be_xml.document root));
-  exit (Gml.Loc.return_code ctx.diag)
+  | None -> print_string (Gml.Be_xml.document root)
+  | Some f -> write f (Gml.Be_xml.document root));
+  exit (Gml.Interp.return_code ctx)

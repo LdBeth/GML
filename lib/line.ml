@@ -33,7 +33,7 @@ let is_name_char = function
   | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '@' | '#' | '$' -> true
   | _ -> false
 
-let is_blank c = c = ' ' || c = '\t'
+let is_blank = Scan.is_blank
 let max_macro_name = 10
 
 let index_from_opt s i c =
@@ -80,8 +80,7 @@ let label_of ch s =
   match classify ch s with Label (n, _) -> Some n | _ -> None
 
 (** [s] without the single blank that separates operands from a name. *)
-let drop_blank a =
-  if a <> "" && a.[0] = ' ' then String.sub a 1 (String.length a - 1) else a
+let drop_blank = Scan.drop_space
 
 (** The operands: [args] without the blank after the control word name. *)
 let operands c = drop_blank c.args

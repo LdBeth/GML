@@ -12,14 +12,9 @@
    [.th]/[.el]: it is preserved across macro calls and imbeds (p.265).
    Frames leave the stack only through [pop]. *)
 
-(* Every File and Macro frame gets a unique id (the profile and the
-   macro that [.me] ends are found by it, and the frames of an ignored
-   conditional section, [Ctx.cs_frames]). *)
-let next_id = ref 0
-
-let fresh_id () =
-  incr next_id;
-  !next_id
+(* Every File and Macro frame gets a unique id within its [Input.t] (the
+   profile and the macro that [.me] ends are found by it, and the frames of
+   an ignored conditional section, [Ctx.cs_frames]). *)
 
 type file_frame = {
   id : int;
@@ -88,6 +83,7 @@ type t = {
   resume : (string, int) Hashtbl.t;
       (** files left by [.ef]: where the next imbed resumes (p.51) *)
   mutable cond0 : bool option;  (** comparison result outside any frame *)
+  mutable next_id : int;  (** counter for unique File/Macro frame ids *)
 }
 
 let create ?(max_depth = 64) search_path =
@@ -98,7 +94,12 @@ let create ?(max_depth = 64) search_path =
     max_depth;
     resume = Hashtbl.create 4;
     cond0 = None;
+    next_id = 0;
   }
+
+let fresh_id t =
+  t.next_id <- t.next_id + 1;
+  t.next_id
 
 (* The one place where frames leave the stack. *)
 let pop t = match t.frames with [] -> () | _ :: rest -> t.frames <- rest
@@ -152,8 +153,8 @@ let read_file path =
   | s -> Ok (split_lines s)
   | exception Sys_error e -> Error e
 
-let file_frame ?(idx = 0) path lines =
-  { id = fresh_id (); path; lines; idx; labels = None; fcond = None }
+let file_frame t ?(idx = 0) path lines =
+  { id = fresh_id t; path; lines; idx; labels = None; fcond = None }
 
 (* A file left by [.ef] resumes after that [.ef] (p.51). *)
 let open_file t name =
@@ -164,7 +165,7 @@ let open_file t name =
         (fun lines ->
           let idx = Option.value (Hashtbl.find_opt t.resume path) ~default:0 in
           Hashtbl.remove t.resume path;
-          file_frame ~idx path lines)
+          file_frame t ~idx path lines)
         (read_file path)
 
 (* ---- stack operations ------------------------------------------------ *)
@@ -197,7 +198,7 @@ let imbed t name =
 
 (** Push lines [idx..] of a file (the epifile of the profile). *)
 let push_file_at t path lines idx =
-  push_frame t (File (file_frame ~idx path lines))
+  push_frame t (File (file_frame t ~idx path lines))
 
 (* Pop frames down to and including the topmost frame satisfying [p].
    Returns false (and changes nothing) if there is none. *)
@@ -271,11 +272,26 @@ let push_residual t text loc piece =
   push_frame t (Lines l);
   l
 
+let read_residual ?(remove = false) l =
+  if l.pos <> 0 then None
+  else
+    let t, loc, k = l.src.(0) in
+    if remove then l.src.(0) <- ("", loc, k);
+    Some t
+
+let prepend_residual l text =
+  if l.pos <> 0 then false
+  else begin
+    let t, loc, k = l.src.(0) in
+    l.src.(0) <- (text ^ t, loc, k);
+    true
+  end
+
 let push_macro t ~name ~lines ~called_from ~scope =
   push_frame t
     (Macro
        {
-         mid = fresh_id ();
+         mid = fresh_id t;
          name;
          lines;
          last = min_int;

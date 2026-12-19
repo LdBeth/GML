@@ -1,8 +1,7 @@
 (* Canonical XML serializer. *)
 
 let ns_uri = "urn:x-gml:canonical"
-let raw_node = Node.declare ~from:".xr" { Node.name = "raw"; kind = Node.Raw }
-let raw_name = Node.qname raw_node
+let raw_name = Node.qname Node.N.raw
 
 (* Escape for both character data and (double-quoted) attribute values.
    Control characters that XML 1.0 cannot represent become U+FFFD. *)

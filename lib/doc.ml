@@ -74,7 +74,7 @@ type scope = {
     splits it, the scope going on inside the new element (or the parent) as a
     piece marked [cont="yes"]. *)
 
-let lines_node = { Node.name = "lines"; kind = Node.Scope }
+let lines_node = Node.N.lines
 let scope_name = Node.qname lines_node
 
 type kind = Plain | Scope of scope
@@ -132,9 +132,7 @@ type t = {
       (** the text variables of [.dv] ([define_variable]), by number *)
 }
 
-let root_node =
-  Node.declare ~from:"the document" { Node.name = "doc"; kind = Node.Root }
-
+let root_node = Node.N.doc
 let root_name = Node.qname root_node
 
 let elt ?(kind = Plain) ?(eol_close = false) ?(provisional = false) name attrs =
@@ -157,6 +155,13 @@ let create () =
     dvars = Hashtbl.create 8;
   }
 
+let configure t ~page_symbol ~report ~here =
+  t.page_symbol <- page_symbol;
+  t.report <- report;
+  t.here <- here
+
+let muted t = t.mute
+let set_muted t b = t.mute <- b
 let top t = List.hd t.stack
 let is_scope e = match e.kind with Scope _ -> true | Plain -> false
 
@@ -241,6 +246,15 @@ let open_scope t sc =
     ignore (close_scope t sc.word);
     push_scope t sc
   end
+
+let make_scope ~word ~n ~brk attrs remaining =
+  {
+    word;
+    first = (("n", n) :: attrs) @ [ ("break", if brk then "yes" else "no") ];
+    rest = ("cont", "yes") :: attrs;
+    remaining;
+    started = false;
+  }
 
 (* ---- models ------------------------------------------------------------- *)
 
@@ -629,16 +643,9 @@ let field_text t s =
 (* The nodes put out with the text: a text variable ([.dv], put out by
    [Hints.define_variable]), a deferred reference and the page number of
    a running heading or footing. *)
-let dv_node = Node.event "dv"
-
-let symref_node =
-  Node.declare ~from:"a global symbol in a running heading or footing"
-    (Node.element "symref")
-
-let pageno_node =
-  Node.declare ~brk:Node.No
-    ~from:"the page number symbol in a running heading or footing"
-    (Node.event "pageno")
+let dv_node = Node.N.dv
+let symref_node = Node.N.symref
+let pageno_node = Node.N.pageno
 
 (* Text enters the tree translated ([.tr]).  A deferred reference is the
    element [gml:symref] around its value.  In a running heading or
@@ -779,6 +786,9 @@ let hint t name attrs =
            if Hashtbl.length t.dvars = 0 && Hashtbl.length t.symrefs = 0 then
              attrs
            else List.map (fun (k, v) -> (k, dvar_text t v)) attrs ))
+
+let emit_hint t name ~brk attrs =
+  hint t name (attrs @ [ ("break", if brk then "yes" else "no") ])
 
 let raw t backend content =
   if not t.mute then add t (Tree.Raw (backend, content))

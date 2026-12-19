@@ -14,14 +14,6 @@
    Names are case-insensitive (lowercased) and must be XML names.
    Values may be quoted with apostrophes or double quotes. *)
 
-let words = Control.words
-
-let split_name s =
-  let s = String.trim s in
-  match String.index_opt s ' ' with
-  | None -> (s, "")
-  | Some i -> (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
-
 let check_name ctx cw n k =
   let n = String.lowercase_ascii n in
   if n = "" then Ctx.error ctx ".%s: element name required" cw
@@ -52,7 +44,7 @@ let open_list ctx =
   | l -> "open: " ^ String.concat ", " l
 
 let xs ctx ops =
-  let n, rest = split_name ops in
+  let n, rest = Scan.first_word ops in
   check_name ctx "xs" n (fun n ->
       attrs ctx "xs" rest (fun a -> Doc.start_element ctx.Ctx.doc n a))
 
@@ -67,7 +59,7 @@ let xe ctx ops =
           ".xe %s: element %s, opened inside %s, must be closed first (%s)" n y
           n (open_list ctx)
   in
-  match words ops with
+  match Scan.words ops with
   | [] -> (
       match Doc.current ctx.Ctx.doc with
       | Some n -> close n
@@ -88,7 +80,7 @@ let xa ctx ops =
 (* .xr backend /text/: the first non-blank character after the backend
    name delimits the text; the closing delimiter is optional. *)
 let xr ctx ops =
-  let b, rest = split_name ops in
+  let b, rest = Scan.first_word ops in
   if b = "" then Ctx.error ctx ".xr: backend name required"
   else if not (Tagscan.xml_name b) then
     Ctx.error ctx ".xr: invalid backend name %s" b
@@ -119,7 +111,7 @@ let name_list ctx v k =
   | None -> k l
 
 let xd ctx ops =
-  match words ops with
+  match Scan.words ops with
   | [] -> Ctx.error ctx ".xd: element name required"
   | n :: opts ->
       check_name ctx "xd" n (fun n ->
@@ -149,9 +141,6 @@ let xd ctx ops =
           in
           go Doc.default_model opts)
 
-let install ctx =
-  Ctx.register ctx "xs" xs;
-  Ctx.register ctx "xe" xe;
-  Ctx.register ctx "xa" xa;
-  Ctx.register ctx "xr" xr;
-  Ctx.register ctx "xd" xd
+let table = [ ("xs", xs); ("xe", xe); ("xa", xa); ("xr", xr); ("xd", xd) ]
+let names = List.map fst table
+let install ctx = List.iter (fun (n, f) -> Ctx.register ctx n f) table

@@ -104,7 +104,7 @@ let starts_definition ctx s =
    word: [.dsmgdoc] is the macro DSMGDOC, not [.ds mgdoc].
    DCF-VERIFY (not in LR Rel 4): this order. *)
 let library_macro ctx (c : Line.control) =
-  if ctx.Ctx.ms_on && ctx.ly_mac && not c.Line.quoted then
+  if ctx.Ctx.mac.ms_on && ctx.lib.mac && not c.Line.quoted then
     match c.Line.long with
     | Some name when not (Ctx.is_cw_name ctx name) ->
         Option.map
@@ -150,13 +150,13 @@ let text ctx ~physical ~continued t =
   if Control.cs_ignoring ctx then
     (* only the GML tags of the line; the document builder is muted
        ([Ctx.sync_mute]), so only their APFs' side effects remain *)
-    begin if ctx.tag_scan <> Ctx.Tags_off then plain_text ctx ~eol t
+    begin if ctx.gml.tag_scan <> Ctx.Tags_off then plain_text ctx ~eol t
     end
   else
     match if physical then implicit t else None with
     | None -> plain_text ctx ~eol t
     | Some w -> (
-        match if ctx.ms_on then Macro.find ctx.macros w else None with
+        match if ctx.mac.ms_on then Macro.find ctx.mac.store w else None with
         | Some m ->
             if w = "lb" || w = "lt" then
               ignore
@@ -185,7 +185,7 @@ let text ctx ~physical ~continued t =
    are substituted and scanned for GML tags like other text lines
    (p.231 r2).  In literal mode only [.li off] is a control word. *)
 let literal_line ctx s =
-  let s = if ctx.Ctx.subst_on then Subst.string ~defer:true ctx s else s in
+  let s = if ctx.Ctx.subst.on then Subst.string ~defer:true ctx s else s in
   text ctx ~physical:false ~continued:false s
 
 let li ctx ops =
@@ -244,7 +244,7 @@ let dispatch ctx ~physical ~substituted s =
         (fun r ->
           Input.push_back ctx.input ~kind:(Input.Split substituted) r ctx.loc)
         rest;
-      ctx.line_substituted <- substituted;
+      ctx.subst.line_substituted <- substituted;
       match Line.classify ch (strip_symrefs ctx head) with
       | Line.Comment _ | Line.Label _ -> ()
       | Line.Control c -> control ctx c
@@ -253,7 +253,7 @@ let dispatch ctx ~physical ~substituted s =
 (* Step 3 for a label line: the text after the label, from its first
    non-blank character, is the next input line (LR p.60). *)
 let after_label ctx rest =
-  let i = Expr.skip_blanks rest 0 in
+  let i = Scan.skip_spaces rest 0 in
   if i < String.length rest then
     Input.push_back ctx.Ctx.input ~kind:Input.Source
       (String.sub rest i (String.length rest - i))
@@ -265,14 +265,14 @@ let substitute_and_dispatch ctx mode s =
   | Line.Comment _ -> () (* step 3: never substituted *)
   | Line.Label (_, rest) -> after_label ctx rest
   | Line.Control _ | Line.Text _ -> (
-      (* a new input line: no questions yet (Ctx.line_queries; with .su
+      (* a new input line: no questions yet (Ctx.pass.line_queries; with .su
          off a .se asks while it substitutes its own operands) *)
-      ctx.Ctx.line_queries <- [];
+      ctx.Ctx.pass.line_queries <- [];
       let force = mode = Ctx.Force_subst in
-      let on = force || ctx.subst_on in
-      if mode = Ctx.Raw && ctx.su_lines > 0 then begin
-        ctx.su_lines <- ctx.su_lines - 1;
-        if ctx.su_lines = 0 then ctx.subst_on <- false
+      let on = force || ctx.subst.on in
+      if mode = Ctx.Raw && ctx.subst.lines > 0 then begin
+        ctx.subst.lines <- ctx.subst.lines - 1;
+        if ctx.subst.lines = 0 then ctx.subst.on <- false
       end;
       if not on then
         dispatch ctx ~physical:(mode = Ctx.Raw) ~substituted:false s
@@ -285,7 +285,7 @@ let substitute_and_dispatch ctx mode s =
             dispatch ctx ~physical:(mode = Ctx.Raw) ~substituted:true first)
 
 let process ctx mode s =
-  match ctx.Ctx.capture with
+  match ctx.Ctx.mac.capture with
   | Some cap ->
       if mode = Ctx.Raw && ends_definition ctx s then
         Control.end_capture ctx cap
@@ -331,15 +331,15 @@ let check_balance ctx =
     (fun cap ->
       Ctx.error_at ctx cap.Ctx.cfrom
         ".dm %s on without .dm off (definition ignored)" cap.Ctx.cname)
-    ctx.capture;
+    ctx.mac.capture;
   List.iter
     (fun e ->
       Ctx.warn ctx ".cs %d on without .cs %d off (opened at %s)" e.Ctx.section
         e.Ctx.section
         (Loc.to_string e.Ctx.cs_from))
-    (List.rev ctx.cs_open);
-  ctx.capture <- None;
-  ctx.cs_open <- [];
+    (List.rev ctx.cs.open_);
+  ctx.mac.capture <- None;
+  ctx.cs.open_ <- [];
   Ctx.sync_mute ctx
 
 (* One line of the input: its location, then [process] in its mode. *)
@@ -383,15 +383,27 @@ let imbed_now ctx path =
   | Error e -> Ctx.error ctx "%s" e
   | Ok _ -> drain ctx
 
-let symval_node =
-  Node.declare ~brk:Node.No
-    ~from:"a change of a symbol referred to in a running heading or footing"
-    (Node.event "symval")
+let symval_node = Node.N.symval
+
+let word_names =
+  "li" :: (Control.names @ Gmlproc.names @ Emit.names @ Hints.names)
 
 (** A context with the native control words installed. *)
-let create ?include_path () =
+let create ?include_path ?(sets = []) ?(libs = []) ?max_go
+    ?(undef_tags = Ctx.Undef_text) ?(pass = 1) ?(passes = 1) () =
   let ctx = Ctx.create ?include_path () in
   ctx.process <- process;
+  ctx.sets <- sets;
+  ctx.lib.dirs <- libs;
+  List.iter
+    (fun d ->
+      if not (Sys.file_exists d && Sys.is_directory d) then
+        Ctx.warn ctx "-lib %s: not a directory" d)
+    ctx.lib.dirs;
+  Option.iter (fun n -> ctx.mac.max_go <- n) max_go;
+  ctx.gml.undef_tags <- undef_tags;
+  ctx.pass.current <- pass;
+  ctx.pass.total <- passes;
   (* a change of a symbol referred to in a running heading or footing
      (Doc.tracked) is the hint gml:symval with its new value, substituted
      as the reference is (Subst.deferred); as written when it is removed:
@@ -414,6 +426,25 @@ let create ?include_path () =
   Ctx.register ctx "li" li;
   ctx
 
+(** Push the main input file onto the stack; returns false on open error. *)
+let load_input ctx name =
+  match Input.imbed ctx.Ctx.input name with
+  | Ok _ -> true
+  | Error e ->
+      Ctx.error ctx "%s" e;
+      false
+
+(** Push the profile file onto the stack (above the input, so it runs first; its
+    [.ef] leaves an epifile); returns false on open error. *)
+let load_profile ctx name =
+  match Input.imbed ctx.Ctx.input name with
+  | Ok id ->
+      ctx.profile_id <- id;
+      true
+  | Error e ->
+      Ctx.error ctx "%s" e;
+      false
+
 (** Close the document; returns the root node. *)
 let finish ctx =
   let root, unclosed = Doc.finish ctx.Ctx.doc in
@@ -422,3 +453,11 @@ let finish ctx =
     (fun n -> Ctx.warn ctx "element %s not closed at end of input" n)
     unclosed;
   root
+
+(** Serialize the symbol and TOC carry-over file for the next pass. *)
+let dump_symbols ctx =
+  Symbols.file
+    (Symbols.dump ~pages:ctx.Ctx.pass.page_syms ctx.syms @ Toc.dump ctx.toc)
+
+let has_errors ctx = ctx.Ctx.diag.Loc.errors > 0
+let return_code ctx = Loc.return_code ctx.Ctx.diag

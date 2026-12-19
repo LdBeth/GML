@@ -103,10 +103,7 @@ let delimited name rest =
     Error
       (Printf.sprintf
          ".dm %s %s: assigning a macro to a symbol is not supported" name rest)
-  else
-    let d = rest.[0] in
-    let e = if e > 1 && rest.[e - 1] = d then e - 1 else e in
-    Ok (d, String.sub rest 1 (e - 1))
+  else Ok (Scan.strip_delimited rest)
 
 (* [.dm name x] (LR p.143): x, the operand alone, is one alphanumeric
    character; the symbol &x gets the current value of the macro or line *)
@@ -147,7 +144,7 @@ let value st name sub ~sep =
     from 0; [.dm name(n) off] removes it. *)
 let parse_dm ops =
   let n = String.length ops in
-  let i = Expr.skip_blanks ops 0 in
+  let i = Scan.skip_spaces ops 0 in
   let j = scan_name ops i in
   if j = i then
     if String.trim ops = "" then Bad ".dm: macro name required"
@@ -170,7 +167,7 @@ let parse_dm ops =
               | Some k when k >= 0 -> Ok (Some k)
               | _ -> Error t
           in
-          let k = Expr.skip_blanks ops (e + 1) in
+          let k = Scan.skip_spaces ops (e + 1) in
           let rest = String.sub ops k (n - k) in
           match sub with
           | Error t ->
@@ -191,7 +188,7 @@ let parse_dm ops =
                 | Ok (_, line) -> Set_line (name, sub, line)
                 | Error m -> Bad m))
     else begin
-      let k = Expr.skip_blanks ops j in
+      let k = Scan.skip_spaces ops j in
       let rest = String.sub ops k (n - k) in
       match String.lowercase_ascii (String.trim rest) with
       | "on" -> Begin name
@@ -212,26 +209,6 @@ let parse_dm ops =
 
 (* ---- invocation arguments ----------------------------------------------- *)
 
-(* A delimited string at [i] (s.[i] is the quote): its contents and the
-   index after the closing quote.  A doubled quote inside stands for one.
-   An unterminated string runs to the end. *)
-let quoted s i =
-  let n = String.length s and q = s.[i] in
-  let b = Buffer.create 16 in
-  let rec go k =
-    if k >= n then n
-    else if s.[k] = q then
-      if k + 1 < n && s.[k + 1] = q then (
-        Buffer.add_char b q;
-        go (k + 2))
-      else k + 1
-    else (
-      Buffer.add_char b s.[k];
-      go (k + 1))
-  in
-  let stop = go (i + 1) in
-  (Buffer.contents b, stop)
-
 let is_delim_op = function
   | '+' | '-' | '*' | '/' | '(' | ')' -> true
   | _ -> false
@@ -244,15 +221,15 @@ let is_delim_op = function
 let tokens s =
   let n = String.length s in
   let rec go i acc =
-    let i = Expr.skip_blanks s i in
+    let i = Scan.skip_spaces s i in
     if i >= n then List.rev acc
     else if s.[i] = '\'' then
-      let v, j = quoted s i in
+      let v, j = Scan.quoted s i in
       go j (v :: acc)
     else if is_delim_op s.[i] then go (i + 1) (String.make 1 s.[i] :: acc)
     else begin
       let j = ref i in
-      while !j < n && not (Expr.is_blank s.[!j] || is_delim_op s.[!j]) do
+      while !j < n && not (Scan.is_space s.[!j] || is_delim_op s.[!j]) do
         incr j
       done;
       let w = String.sub s i (!j - i) in

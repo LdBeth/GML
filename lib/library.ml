@@ -34,9 +34,9 @@ let valid_member m =
 (** The lines of member [name], if a library has it. *)
 let member ctx name =
   let m = member_name name in
-  if ctx.Ctx.libs = [] || not (valid_member m) then None
+  if ctx.Ctx.lib.dirs = [] || not (valid_member m) then None
   else
-    match Hashtbl.find_opt ctx.Ctx.lib_members m with
+    match Hashtbl.find_opt ctx.Ctx.lib.members m with
     | Some r -> r
     | None ->
         let is_file p = Sys.file_exists p && not (Sys.is_directory p) in
@@ -45,7 +45,7 @@ let member ctx name =
             (fun d ->
               List.find_opt is_file
                 [ Filename.concat d m; Filename.concat d (m ^ ".scr") ])
-            ctx.Ctx.libs
+            ctx.Ctx.lib.dirs
         in
         let r =
           match path with
@@ -57,7 +57,7 @@ let member ctx name =
                   Ctx.error ctx "library member %s: %s" m e;
                   None)
         in
-        Hashtbl.replace ctx.Ctx.lib_members m r;
+        Hashtbl.replace ctx.Ctx.lib.members m r;
         r
 
 (** Define macro [name] from the library; the definition replaces any existing
@@ -66,13 +66,13 @@ let load_macro ctx name =
   match member ctx name with
   | None -> None
   | Some lines ->
-      Macro.define ctx.Ctx.macros name
+      Macro.define ctx.Ctx.mac.store name
         ~at:(Loc.make (member_name name) 1)
         (Array.to_list lines);
-      Macro.find ctx.Ctx.macros name
+      Macro.find ctx.Ctx.mac.store name
 
 (** An unresolved macro: from the library if [.ly on|mac]. *)
-let find_macro ctx name = if ctx.Ctx.ly_mac then load_macro ctx name else None
+let find_macro ctx name = if ctx.Ctx.lib.mac then load_macro ctx name else None
 
 (* The value of a symbol member: its first line.  DCF-VERIFY (not in LR
    Rel 4): trailing blanks (the padding of fixed-length records) are
@@ -102,7 +102,7 @@ let load_symbol ctx name =
 (** An unresolved symbol during substitution, if [.ly on|sym]: local symbols
     ([&*x]) and system symbols are never searched for. *)
 let resolve_symbol ctx name =
-  ctx.Ctx.ly_sym
+  ctx.Ctx.lib.sym
   && (not (Symbols.is_local name))
   && (not (Ctx.Sym.is_system ctx name))
   && load_symbol ctx name

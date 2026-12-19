@@ -236,11 +236,24 @@ let attrs ~default name (s : sum) =
 (** A dimension written as one token: "5ch", "2.5i". *)
 let token (v : v) = show v.h ^ v.unit
 
-(** A whole number of lines, if [o] is an unsigned dimension in lines. *)
-let lines o =
-  if o.sign = None && o.value.unit = "line" && o.value.h mod 100 = 0 then
-    Some (o.value.h / 100)
-  else None
+(** Operand words with a lone ['+'] or ['-'] joined to the next word ("+ 1i").
+*)
+let tokens s =
+  let rec join = function
+    | (("+" | "-") as sg) :: w :: rest -> (sg ^ w) :: join rest
+    | w :: rest -> w :: join rest
+    | [] -> []
+  in
+  join (Scan.words s)
+
+(** Normalise a token that looks like a dimension (it contains a digit) on
+    [axis]; leave other tokens unchanged. *)
+let norm axis w =
+  if String.exists (fun c -> c >= '0' && c <= '9') w then
+    match parse axis w with
+    | Ok o -> show_operand o ^ o.value.unit
+    | Error _ -> w
+  else w
 
 (** A sum in whole figure spaces, as the system symbols [&$IN], [&$LL] ... give
     it (SH35-0069 p.243: "represented in character spaces, regardless of the

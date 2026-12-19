@@ -1,19 +1,12 @@
 (* Native control words.  Later phases add theirs with [Ctx.register]. *)
 
-let words s = String.split_on_char ' ' s |> List.filter (( <> ) "")
-
-let skip_blanks s i =
-  let n = String.length s in
-  let i = ref i in
-  while !i < n && Expr.is_blank s.[!i] do
-    incr i
-  done;
-  !i
+let words = Scan.words
+let skip_blanks = Scan.skip_spaces
 
 (* With [.su off] a [.se] or [.if] line was not substituted: its operands
    are substituted one by one (SH35-0069 p.230, p.267). *)
 let operand_subst ctx =
-  if ctx.Ctx.line_substituted then Fun.id else Subst.string ctx
+  if ctx.Ctx.subst.line_substituted then Fun.id else Subst.string ctx
 
 (* ---- files ---------------------------------------------------------------- *)
 
@@ -127,7 +120,7 @@ let qu ctx _ = Ctx.stop ctx
 
 (* .ty text: the line on the terminal, a text variable as its
    text ([Doc.dvar_text]: DSMPROF3's &amp. &gml. &semi. are & : ;). *)
-let ty ctx ops = prerr_endline (Doc.dvar_text ctx.Ctx.doc ops)
+let ty ctx ops = Ctx.type_line ctx (Doc.dvar_text ctx.Ctx.doc ops)
 
 (* .mg /code/message/ (LR p.246): a message, written "+++code message"
    after the location.  The first non-blank character is the delimiter;
@@ -321,7 +314,7 @@ let dc ctx ops =
 let check_name ctx cw name k =
   if
     Symbols.valid_name name
-    || (ctx.Ctx.coupling && Symbols.valid_name ~long:true name)
+    || (ctx.Ctx.pass.coupling && Symbols.valid_name ~long:true name)
   then k ()
   else if
     String.length name
@@ -342,27 +335,27 @@ let check_name ctx cw name k =
    no longer the answer (Symbols.dump). *)
 let page_provenance ctx name x v =
   let key = (Symbols.norm name, x) in
-  match ctx.Ctx.line_queries with
+  match ctx.Ctx.pass.line_queries with
   | [ ((_, ans, _) as q) ] when ans = v && not (Symbols.is_local name) ->
-      Hashtbl.replace ctx.Ctx.page_syms key q;
-      ctx.Ctx.line_queries <- []
-  | _ -> Hashtbl.remove ctx.Ctx.page_syms key
+      Hashtbl.replace ctx.Ctx.pass.page_syms key q;
+      ctx.Ctx.pass.line_queries <- []
+  | _ -> Hashtbl.remove ctx.Ctx.pass.page_syms key
 
 (* .se name off: the whole symbol, every element of it *)
 let page_unset ctx name x =
   let n = Symbols.norm name in
-  if x <> 0 then Hashtbl.remove ctx.Ctx.page_syms (n, x)
+  if x <> 0 then Hashtbl.remove ctx.Ctx.pass.page_syms (n, x)
   else
     Hashtbl.filter_map_inplace
       (fun (m, _) q -> if m = n then None else Some q)
-      ctx.Ctx.page_syms
+      ctx.Ctx.pass.page_syms
 
 (* .se name() = v: the counter and the element it now names *)
 let page_appended ctx name =
   let n = Symbols.norm name in
-  Hashtbl.remove ctx.Ctx.page_syms (n, 0);
+  Hashtbl.remove ctx.Ctx.pass.page_syms (n, 0);
   Option.iter
-    (fun c -> Hashtbl.remove ctx.Ctx.page_syms (n, c))
+    (fun c -> Hashtbl.remove ctx.Ctx.pass.page_syms (n, c))
     (Option.bind (Ctx.Sym.get ctx n) int_of_string_opt)
 
 (* .se name[(n)] = expression | 'string'  (quotes doubled inside)
@@ -474,22 +467,22 @@ let se ctx ops =
 let su ctx ops =
   match String.lowercase_ascii (String.trim ops) with
   | "" | "on" ->
-      ctx.Ctx.subst_on <- true;
-      ctx.su_lines <- 0
+      ctx.Ctx.subst.on <- true;
+      ctx.subst.lines <- 0
   | "off" ->
-      ctx.subst_on <- false;
-      ctx.su_lines <- 0
+      ctx.subst.on <- false;
+      ctx.subst.lines <- 0
   | o -> (
       match int_of_string_opt o with
       | Some k when k >= 0 ->
-          ctx.subst_on <- k > 0;
-          ctx.su_lines <- k
+          ctx.subst.on <- k > 0;
+          ctx.subst.lines <- k
       | _ -> Ctx.error ctx ".su: ON, OFF or a number expected, not %s" o)
 
 (* .ur line: process [line] with substitution even under .su off. *)
 let ur ctx ops =
   ctx.Ctx.process ctx
-    (if ctx.Ctx.line_substituted then Ctx.Split true else Ctx.Force_subst)
+    (if ctx.Ctx.subst.line_substituted then Ctx.Split true else Ctx.Force_subst)
     ops
 
 (* ---- control flow ------------------------------------------------------ *)
@@ -520,7 +513,7 @@ let combines ch s =
    .or when the .if is false. *)
 let conditional ctx b rest =
   if rest <> "" && (b || combines ctx.Ctx.chars rest) then
-    ctx.Ctx.process ctx (Ctx.Split ctx.Ctx.line_substituted) rest
+    ctx.Ctx.process ctx (Ctx.Split ctx.Ctx.subst.line_substituted) rest
 
 (* DCF-VERIFY (not in LR Rel 4): on a malformed condition we diagnose
    and take it as false. *)
@@ -587,10 +580,10 @@ let go ctx ops =
       in
       match Input.goto ctx.Ctx.input ~label_of:(Line.label_of ctx.chars) w with
       | Ok () ->
-          ctx.go_count <- ctx.go_count + 1;
-          if ctx.go_count > ctx.max_go then begin
+          ctx.mac.go_count <- ctx.mac.go_count + 1;
+          if ctx.mac.go_count > ctx.mac.max_go then begin
             Ctx.error ctx ".go: more than %d jumps (loop?); processing stopped"
-              ctx.max_go;
+              ctx.mac.max_go;
             Ctx.abort ctx
           end
       | Error e -> Ctx.error ctx ".go: %s" e)
@@ -608,8 +601,8 @@ let go ctx ops =
     [Ctx.cs_frames]) are not in it. LR Rel 4 p.105 and p.464 describe the bypass
     of control words only. DCF-VERIFY: whether macro side effects happen. *)
 let cs_ignoring ctx =
-  List.exists (fun e -> e.Ctx.ignored) ctx.Ctx.cs_open
-  && List.mem (Input.current_frame_id ctx.input) ctx.cs_frames
+  List.exists (fun e -> e.Ctx.ignored) ctx.Ctx.cs.open_
+  && List.mem (Input.current_frame_id ctx.input) ctx.cs.frames
 
 (* .cs n on|off|ignore|include; the blank before OFF is required
    (LR p.105).  Sections are included unless set to IGNORE (p.105 r4). *)
@@ -624,27 +617,27 @@ let cs ctx ops =
              .cs 2 include inside the ignored section 1 must have no
              effect until .cs 1 include *)
           | ("ignore" | "include") when cs_ignoring ctx -> ()
-          | "ignore" -> Hashtbl.replace ctx.Ctx.cs_modes k true
-          | "include" -> Hashtbl.replace ctx.cs_modes k false
+          | "ignore" -> Hashtbl.replace ctx.Ctx.cs.modes k true
+          | "include" -> Hashtbl.replace ctx.cs.modes k false
           | "on" ->
               let ignored =
-                Option.value (Hashtbl.find_opt ctx.cs_modes k) ~default:false
+                Option.value (Hashtbl.find_opt ctx.cs.modes k) ~default:false
               in
               if
                 ignored
-                && not (List.exists (fun e -> e.Ctx.ignored) ctx.cs_open)
-              then ctx.cs_frames <- Input.frame_ids ctx.input;
-              ctx.cs_open <-
-                { Ctx.section = k; ignored; cs_from = ctx.loc } :: ctx.cs_open;
+                && not (List.exists (fun e -> e.Ctx.ignored) ctx.cs.open_)
+              then ctx.cs.frames <- Input.frame_ids ctx.input;
+              ctx.cs.open_ <-
+                { Ctx.section = k; ignored; cs_from = ctx.loc } :: ctx.cs.open_;
               Ctx.sync_mute ctx
           | "off" ->
-              if List.exists (fun e -> e.Ctx.section = k) ctx.cs_open then (
+              if List.exists (fun e -> e.Ctx.section = k) ctx.cs.open_ then (
                 let rec drop = function
                   | e :: r when e.Ctx.section = k -> r
                   | e :: r -> e :: drop r
                   | [] -> []
                 in
-                ctx.cs_open <- drop ctx.cs_open;
+                ctx.cs.open_ <- drop ctx.cs.open_;
                 Ctx.sync_mute ctx)
               else Ctx.warn ctx ".cs %d off: section %d is not on" k k
           | _ -> Ctx.error ctx ".cs %d: ON, OFF, IGNORE or INCLUDE expected" k)
@@ -676,7 +669,7 @@ let ct ctx ops =
    The line is substituted like any other when .su is on (p.142); the
    body of [.dm name on] is captured raw by [Interp.process]. *)
 let dm ctx ops =
-  let st = ctx.Ctx.macros and at = ctx.loc in
+  let st = ctx.Ctx.mac.store and at = ctx.loc in
   match Macro.parse_dm ops with
   | Macro.Bad msg -> Ctx.error ctx "%s" msg
   | Macro.Lines (name, body) -> Macro.define st name ~at body
@@ -685,7 +678,7 @@ let dm ctx ops =
       if not (Macro.delete_line st name k) then
         Ctx.warn ctx ".dm %s(%d) off: macro %s is not defined" name k name
   | Macro.Begin name ->
-      ctx.capture <- Some { Ctx.cname = name; cbody = []; cfrom = ctx.loc }
+      ctx.mac.capture <- Some { Ctx.cname = name; cbody = []; cfrom = ctx.loc }
   | Macro.Assign (name, sub, x) -> (
       let sep =
         match ctx.Ctx.chars.Chars.cw_sep with
@@ -712,8 +705,8 @@ let dm ctx ops =
 
 (* The body captured by [.dm name on] is complete. *)
 let end_capture ctx (cap : Ctx.capture) =
-  ctx.Ctx.capture <- None;
-  Macro.define ctx.macros cap.cname ~at:cap.cfrom (List.rev cap.cbody)
+  ctx.Ctx.mac.capture <- None;
+  Macro.define ctx.mac.store cap.cname ~at:cap.cfrom (List.rev cap.cbody)
 
 (* .ly on|off|mac|sym (LR p.243): which unresolved names the libraries
    are searched for.  ON: macros and symbols; MAC adds macros and SYM
@@ -722,20 +715,20 @@ let end_capture ctx (cap : Ctx.capture) =
 let ly ctx ops =
   match String.lowercase_ascii (String.trim ops) with
   | "" | "on" ->
-      ctx.Ctx.ly_mac <- true;
-      ctx.ly_sym <- true
+      ctx.Ctx.lib.mac <- true;
+      ctx.lib.sym <- true
   | "off" ->
-      ctx.ly_mac <- false;
-      ctx.ly_sym <- false
-  | "mac" -> ctx.ly_mac <- true
-  | "sym" -> ctx.ly_sym <- true
+      ctx.lib.mac <- false;
+      ctx.lib.sym <- false
+  | "mac" -> ctx.lib.mac <- true
+  | "sym" -> ctx.lib.sym <- true
   | o -> Ctx.error ctx ".ly: ON, OFF, MAC or SYM expected, not %s" o
 
 (* .ms on|off; off initially (p.271). *)
 let ms ctx ops =
   match String.lowercase_ascii (String.trim ops) with
-  | "" | "on" -> ctx.Ctx.ms_on <- true
-  | "off" -> ctx.ms_on <- false
+  | "" | "on" -> ctx.Ctx.mac.ms_on <- true
+  | "off" -> ctx.mac.ms_on <- false
   | o -> Ctx.error ctx ".ms: ON or OFF expected, not %s" o
 
 (* .me [line] (p.277): leave the current macro; the rest of the line, if
@@ -747,24 +740,24 @@ let me ctx ops =
   match Input.end_macro ctx.Ctx.input with
   | Some _ ->
       if String.trim ops <> "" then
-        Input.push_back ctx.input ~kind:(Input.Split ctx.line_substituted) ops
-          ctx.loc
+        Input.push_back ctx.input ~kind:(Input.Split ctx.subst.line_substituted)
+          ops ctx.loc
   | None ->
       if String.trim ops <> "" then
-        ctx.Ctx.process ctx (Ctx.Split ctx.line_substituted) ops
+        ctx.Ctx.process ctx (Ctx.Split ctx.subst.line_substituted) ops
 
 (** Invoke macro [name] in a new Macro frame whose local scope is [scope] (it
     holds the arguments). *)
 let invoke_in ctx name (_ : Macro.def) scope =
-  if Input.macro_depth ctx.Ctx.input >= ctx.max_macro_depth then begin
+  if Input.macro_depth ctx.Ctx.input >= ctx.mac.max_depth then begin
     Ctx.error ctx "macro %s: calls nested deeper than %d; processing stopped"
-      name ctx.max_macro_depth;
+      name ctx.mac.max_depth;
     Ctx.abort ctx
   end
   else
     Input.push_macro ctx.input ~name
       ~lines:(fun () ->
-        match Macro.find ctx.Ctx.macros name with
+        match Macro.find ctx.Ctx.mac.store name with
         | Some d -> Array.of_list d.Macro.lines
         | None -> [||])
       ~called_from:ctx.loc ~scope
@@ -799,7 +792,7 @@ let em ctx ops =
   match target ctx ops ~len:Line.max_macro_name with
   | "", _ -> Ctx.error ctx ".em: macro name required"
   | name, args -> (
-      match Macro.find ctx.Ctx.macros name with
+      match Macro.find ctx.Ctx.mac.store name with
       | Some m -> invoke ctx name m args
       | None -> (
           match Library.find_macro ctx name with
@@ -816,31 +809,35 @@ let ec ctx ops =
       | Some w -> w.Ctx.run ctx args
       | None -> Ctx.warn ctx "unsupported control word .%s" name)
 
-let install ctx =
-  let r name f = Ctx.register ctx name f in
-  r "im" im;
-  r "ap" ap;
-  r "cm" cm;
-  r "ef" ef;
-  r "qu" qu;
-  r "qq" qu;
-  r "dc" dc;
-  r "ty" ty;
-  r "mg" mg;
-  r "se" se;
-  r "su" su;
-  r "ur" ur;
-  r "if" if_;
-  r "th" th;
-  r "el" el;
-  r "an" an;
-  r "or" or_;
-  r "go" go;
-  r "cs" cs;
-  r "ct" ct;
-  r "dm" dm;
-  r "ms" ms;
-  r "ly" ly;
-  r "me" me;
-  r "em" em;
-  r "ec" ec
+let table =
+  [
+    ("im", im);
+    ("ap", ap);
+    ("cm", cm);
+    ("ef", ef);
+    ("qu", qu);
+    ("qq", qu);
+    ("dc", dc);
+    ("ty", ty);
+    ("mg", mg);
+    ("se", se);
+    ("su", su);
+    ("ur", ur);
+    ("if", if_);
+    ("th", th);
+    ("el", el);
+    ("an", an);
+    ("or", or_);
+    ("go", go);
+    ("cs", cs);
+    ("ct", ct);
+    ("dm", dm);
+    ("ms", ms);
+    ("ly", ly);
+    ("me", me);
+    ("em", em);
+    ("ec", ec);
+  ]
+
+let names = List.map fst table
+let install ctx = List.iter (fun (n, f) -> Ctx.register ctx n f) table

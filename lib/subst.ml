@@ -154,7 +154,7 @@ let parse_ref s k =
 
 let lookup st name sub =
   (* an unresolved symbol may come from the library ([.ly on|sym]) *)
-  if st.ctx.Ctx.ly_sym && not (Ctx.Sym.defined st.ctx name) then
+  if st.ctx.Ctx.lib.sym && not (Ctx.Sym.defined st.ctx name) then
     ignore (Library.resolve_symbol st.ctx name);
   let v =
     match sub with
@@ -415,7 +415,7 @@ let run ctx ~split ~defer s =
   if not (String.contains s amp) then [ s ]
   else
     let defer =
-      defer && (not ctx.Ctx.doc.Doc.mute) && Doc.in_running ctx.Ctx.doc
+      defer && (not (Doc.muted ctx.Ctx.doc)) && Doc.in_running ctx.Ctx.doc
     in
     let st = { ctx; amp; steps = 0; split; defer } in
     try expand st s

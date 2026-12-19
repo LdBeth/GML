@@ -212,3 +212,5 @@ let of_value v =
 (** The entries of the previous pass, from the elements of the array gml@toc of
     the symbol file ([Aux.load_symbols] takes them out of the symbol table). *)
 let carried values = List.filter_map of_value values
+
+let set_previous t entries = t.previous <- Some entries

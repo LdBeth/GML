@@ -93,9 +93,9 @@ let anchor_name a = Symbols.anchor_prefix ^ enc a
 let imbed (ctx : Ctx.t) f =
   Sys.file_exists f
   && begin
-    ctx.Ctx.coupling <- true;
+    ctx.Ctx.pass.coupling <- true;
     Interp.imbed_now ctx f;
-    ctx.Ctx.coupling <- false;
+    ctx.Ctx.pass.coupling <- false;
     true
   end
 
@@ -103,8 +103,8 @@ let imbed (ctx : Ctx.t) f =
     those of the previous pass and its array counters start again at 0. *)
 let load_symbols (ctx : Ctx.t) f =
   if imbed ctx f then begin
-    ctx.Ctx.toc.Toc.previous <-
-      Some (Toc.carried (Ctx.Sym.elements ctx Symbols.toc_name));
+    Toc.set_previous ctx.Ctx.toc
+      (Toc.carried (Ctx.Sym.elements ctx Symbols.toc_name));
     ignore (Ctx.Sym.unset ctx Symbols.toc_name);
     Symbols.reset_counters ctx.Ctx.syms
   end
@@ -113,8 +113,8 @@ let load_symbols (ctx : Ctx.t) f =
     are its symbols. *)
 let load (ctx : Ctx.t) f =
   ignore (imbed ctx f);
-  ctx.Ctx.page_query <- Some (fun id -> Ctx.Sym.get ctx (query_name id));
-  ctx.Ctx.page_of <- (fun a -> Ctx.Sym.get ctx (anchor_name a))
+  ctx.Ctx.pass.page_query <- Some (fun id -> Ctx.Sym.get ctx (query_name id));
+  ctx.Ctx.pass.page_of <- (fun a -> Ctx.Sym.get ctx (anchor_name a))
 
 (** After [load_symbols] and [load] (either may be missing): the symbols of the
     previous pass that carry a page question (gml@pgq, Symbols.dump) get the

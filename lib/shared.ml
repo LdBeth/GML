@@ -82,7 +82,7 @@ let entries () =
           e.brk <- merge e.brk (Option.value b ~default:r.brk))
         r.puts)
     Hints.table;
-  Queue.iter
+  List.iter
     (fun (d : Node.declared) ->
       let e = entry d.node in
       e.brk <- merge e.brk d.brk;
@@ -107,7 +107,7 @@ let node_element e =
           | State { sets; conditional } ->
               List.iter
                 (fun p ->
-                  if not (List.memq p Hints.P.all) then
+                  if not (List.memq p Node.P.all) then
                     invalid_arg
                       ("Shared: gml:" ^ n.name ^ " sets an unknown property "
                      ^ p.Node.prop))
@@ -141,9 +141,8 @@ let property (p : Node.property) =
 (* ---- words ---------------------------------------------------------------------- *)
 
 let word_elements () =
-  let ctx = Interp.create () in
-  let registered = Hashtbl.fold (fun k _ acc -> k :: acc) ctx.Ctx.words [] in
-  let rows = List.map (fun (r : Hints.row) -> r.name) Hints.table in
+  let registered = Interp.word_names in
+  let rows = Hints.names in
   List.sort_uniq compare (registered @ rows @ Line.dcf_names)
   |> List.map (fun w ->
       let row =
@@ -263,13 +262,11 @@ let aux () =
 let tree () =
   el "shared"
     [
-      ("xmlns", ns);
-      ("canonical", Be_xml.ns_uri);
-      ("root", Doc.root_node.Node.name);
+      ("xmlns", ns); ("canonical", Be_xml.ns_uri); ("root", Node.N.doc.Node.name);
     ]
     [
       el "nodes" [] (List.map node_element (entries ()));
-      el "properties" [] (List.map property Hints.P.all);
+      el "properties" [] (List.map property Node.P.all);
       el "words" [] (word_elements ());
       el "units" [] (List.map unit_element Units.units);
       aux ();
