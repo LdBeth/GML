@@ -415,11 +415,19 @@ let format nf ctx ops =
 (* .ju on|off (p.72) *)
 let justify ctx ops =
   let st = fmt ctx in
-  (match lc (String.trim ops) with
-  | "" | "on" -> st.align <- "justify"
-  | "off" -> if st.align = "justify" then st.align <- "left"
-  | o -> Ctx.error ctx ".ju: ON or OFF expected, not %s" o);
-  emit ctx "ju" ~brk:true (mode_attrs st)
+  let ok =
+    match lc (String.trim ops) with
+    | "" | "on" ->
+        st.align <- "justify";
+        true
+    | "off" ->
+        if st.align = "justify" then st.align <- "left";
+        true
+    | o ->
+        Ctx.error ctx ".ju: ON or OFF expected, not %s" o;
+        false
+  in
+  if ok then emit ctx "ju" ~brk:true (mode_attrs st)
 
 (* ---- vertical space and ejects -------------------------------------------- *)
 

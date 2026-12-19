@@ -3,7 +3,11 @@
 type delims = { tag : char; etag : string; mcs : char }
 
 val delims_of : Chars.t -> delims option
+
 val is_blank : char -> bool
+(** The blank X'40' only: a tab (X'05') is a character of its own (LR p.118,
+    p.374). *)
+
 val skip_blanks : string -> int -> int
 val tag_name : string -> int -> int option
 

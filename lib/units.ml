@@ -34,7 +34,11 @@ type operand = {
   value : v;  (** the magnitude (non-negative) *)
 }
 
-(* "12", "1,5", ".75", "2.25" -> hundredths; at most [dec] decimals. *)
+(* [a * b + c] for non-negative operands, or [None] when it overflows. *)
+let mul_add a b c = if a > (max_int - c) / b then None else Some ((a * b) + c)
+
+(* "12", "1,5", ".75", "2.25" -> hundredths; at most [dec] decimals.  A
+   number too large for an [int] is invalid (not an exception). *)
 let number ?(dec = 2) s =
   let s = String.map (fun c -> if c = ',' then '.' else c) s in
   let ip, fp =
@@ -50,16 +54,17 @@ let number ?(dec = 2) s =
     || String.length fp > dec
   then None
   else
-    let i = if ip = "" then 0 else int_of_string ip in
     let f =
       if fp = "" then 0
       else int_of_string fp * if String.length fp = 1 then 10 else 1
     in
-    Some ((i * 100) + f)
+    match if ip = "" then Some 0 else int_of_string_opt ip with
+    | None -> None
+    | Some i -> mul_add i 100 f
 
 let integer s =
   if s <> "" && String.for_all (fun c -> c >= '0' && c <= '9') s then
-    Some (int_of_string s * 100)
+    Option.bind (int_of_string_opt s) (fun i -> mul_add i 100 0)
   else None
 
 let ends s suf =
@@ -136,9 +141,7 @@ let compound c s =
       else
         let whole = if a = "" then Some 0 else integer a in
         let pts = if b = "" then Some 0 else number ~dec:1 b in
-        match (whole, pts) with
-        | Some w, Some p -> Some ((w * 12) + p)
-        | _ -> None)
+        match (whole, pts) with Some w, Some p -> mul_add w 12 p | _ -> None)
 
 let magnitude axis s =
   let s = String.lowercase_ascii s in

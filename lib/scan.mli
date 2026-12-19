@@ -5,15 +5,9 @@
 val is_space : char -> bool
 (** Ordinary DCF blank (X'40', [' ']); excludes tab (X'05'). *)
 
-val is_blank : char -> bool
-(** Space or horizontal tab ([' '] or ['\t']). *)
-
 val skip_spaces : string -> int -> int
 (** Index of the first non-[' '] byte at or after [i] (or [max i (length s)]).
 *)
-
-val skip_blanks : string -> int -> int
-(** Index of the first byte that is neither [' '] nor ['\t'] at or after [i]. *)
 
 val drop_space : string -> string
 (** [s] without one leading [' '], if present. *)

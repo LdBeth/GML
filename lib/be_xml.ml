@@ -4,22 +4,56 @@ let ns_uri = "urn:x-gml:canonical"
 let raw_name = Node.qname Node.N.raw
 
 (* Escape for both character data and (double-quoted) attribute values.
-   Control characters that XML 1.0 cannot represent become U+FFFD. *)
+   What XML 1.0 cannot represent (Char production, section 2.2) becomes
+   U+FFFD: the control characters other than tab, newline and carriage
+   return, a byte that is not part of valid UTF-8 (a surrogate included),
+   and the noncharacters U+FFFE and U+FFFF. *)
+let replacement = "\xEF\xBF\xBD"
+
 let escape ~attr b s =
-  String.iter
-    (fun c ->
-      match c with
-      | '&' -> Buffer.add_string b "&amp;"
-      | '<' -> Buffer.add_string b "&lt;"
-      | '>' -> Buffer.add_string b "&gt;"
-      | '"' -> Buffer.add_string b "&quot;"
-      | '\n' when attr -> Buffer.add_string b "&#10;"
-      | '\t' when attr -> Buffer.add_string b "&#9;"
-      | '\r' -> Buffer.add_string b "&#13;"
-      | '\n' | '\t' -> Buffer.add_char b c
-      | c when Char.code c < 0x20 -> Buffer.add_string b "\xEF\xBF\xBD"
-      | c -> Buffer.add_char b c)
-    s
+  let n = String.length s in
+  let rec go i =
+    if i < n then
+      match s.[i] with
+      | '&' -> add i "&amp;"
+      | '<' -> add i "&lt;"
+      | '>' -> add i "&gt;"
+      | '"' -> add i "&quot;"
+      | '\n' when attr -> add i "&#10;"
+      | '\t' when attr -> add i "&#9;"
+      | '\r' -> add i "&#13;"
+      | ('\n' | '\t') as c ->
+          Buffer.add_char b c;
+          go (i + 1)
+      | c when Char.code c < 0x20 -> add i replacement
+      | c when Char.code c < 0x80 ->
+          Buffer.add_char b c;
+          go (i + 1)
+      | _ ->
+          let d = String.get_utf_8_uchar s i in
+          let l = Uchar.utf_decode_length d in
+          let u = Uchar.to_int (Uchar.utf_decode_uchar d) in
+          if Uchar.utf_decode_is_valid d && u <> 0xFFFE && u <> 0xFFFF then
+            Buffer.add_substring b s i l
+          else Buffer.add_string b replacement;
+          go (i + l)
+  and add i r =
+    Buffer.add_string b r;
+    go (i + 1)
+  in
+  go 0
+
+(* A comment may not hold "--" or end in "-" (XML 1.0, section 2.5):
+   a blank goes between two hyphens. *)
+let comment_text c =
+  let b = Buffer.create (String.length c) in
+  String.iteri
+    (fun i ch ->
+      Buffer.add_char b ch;
+      if ch = '-' && (i + 1 = String.length c || c.[i + 1] = '-') then
+        Buffer.add_char b ' ')
+    c;
+  Buffer.contents b
 
 let add_attrs b attrs =
   List.iter
@@ -85,7 +119,9 @@ let document root =
 let data_file ?comment root =
   let b = Buffer.create 4096 in
   Buffer.add_string b "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-  Option.iter (fun c -> Printf.bprintf b "<!-- %s -->\n" c) comment;
+  Option.iter
+    (fun c -> Printf.bprintf b "<!-- %s -->\n" (comment_text c))
+    comment;
   let rec line depth node =
     Buffer.add_string b (String.make depth ' ');
     (match node with

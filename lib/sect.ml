@@ -93,55 +93,55 @@ let dh_valued = [ "font"; "tfont"; "skbf"; "spaf"; "spbf"; "tcin"; "hang" ]
 let define_head ctx ops =
   match Scan.first_word ops with
   | "", _ -> Ctx.error ctx ".dh: head level expected"
-  | n, rest ->
-      (match int_of_string_opt n with
+  | n, rest -> (
+      match int_of_string_opt n with
       | Some l when l >= 0 && l <= 6 ->
-          let ws = Units.tokens rest in
-          if ws = [] then begin
-            Hashtbl.remove ctx.dh_num l;
-            Toc.reset ctx.toc l
-          end;
-          let rec go = function
-            | [] -> ()
-            | w :: rest -> (
-                match lc w with
-                | "num" ->
-                    Hashtbl.replace ctx.dh_num l ();
-                    go rest
-                | "nonum" ->
-                    Hashtbl.remove ctx.dh_num l;
-                    go rest
-                | k when List.mem k dh_flags ->
-                    ignore (Toc.option ctx.toc l w ~value:None);
-                    go rest
-                | k when List.mem k dh_valued -> (
-                    let value =
-                      match rest with v :: _ -> Some v | [] -> None
-                    in
-                    let value =
-                      if k = "tcin" then
-                        Option.map (Units.norm Units.Horizontal) value
-                      else value
-                    in
-                    match k with
-                    | "tcin" | "tfont" -> (
-                        match Toc.option ctx.toc l w ~value with
-                        | `Took -> go (List.tl rest)
-                        | `Missing ->
-                            Ctx.error ctx ".dh %d: %s: a value expected" l w
-                        | `Done | `Other -> go rest)
-                    | "font" when value = None -> ()
-                    | _ when value = None ->
-                        Ctx.error ctx ".dh %d: %s: a value expected" l w
-                    | _ -> go (List.tl rest))
-                | _ ->
-                    Ctx.warn ctx ".dh %d: unknown option %s (ignored)" l w;
-                    go rest)
-          in
-          go ws
+          (let ws = Units.tokens rest in
+           if ws = [] then begin
+             Hashtbl.remove ctx.dh_num l;
+             Toc.reset ctx.toc l
+           end;
+           let rec go = function
+             | [] -> ()
+             | w :: rest -> (
+                 match lc w with
+                 | "num" ->
+                     Hashtbl.replace ctx.dh_num l ();
+                     go rest
+                 | "nonum" ->
+                     Hashtbl.remove ctx.dh_num l;
+                     go rest
+                 | k when List.mem k dh_flags ->
+                     ignore (Toc.option ctx.toc l w ~value:None);
+                     go rest
+                 | k when List.mem k dh_valued -> (
+                     let value =
+                       match rest with v :: _ -> Some v | [] -> None
+                     in
+                     let value =
+                       if k = "tcin" then
+                         Option.map (Units.norm Units.Horizontal) value
+                       else value
+                     in
+                     match k with
+                     | "tcin" | "tfont" -> (
+                         match Toc.option ctx.toc l w ~value with
+                         | `Took -> go (List.tl rest)
+                         | `Missing ->
+                             Ctx.error ctx ".dh %d: %s: a value expected" l w
+                         | `Done | `Other -> go rest)
+                     | "font" when value = None -> ()
+                     | _ when value = None ->
+                         Ctx.error ctx ".dh %d: %s: a value expected" l w
+                     | _ -> go (List.tl rest))
+                 | _ ->
+                     Ctx.warn ctx ".dh %d: unknown option %s (ignored)" l w;
+                     go rest)
+           in
+           go ws);
+          emit ctx "dh" ~brk:false [ ("level", n); ("spec", rest) ]
       | Some l -> Ctx.error ctx ".dh: head level 0 to 6 expected, not %d" l
-      | None -> ());
-      emit ctx "dh" ~brk:false [ ("level", n); ("spec", rest) ]
+      | None -> Ctx.error ctx ".dh: head level 0 to 6 expected, not %s" n)
 
 (* .pt text | .pt .xx ... (SH35-0069 p.155-156): a line of the table of
    contents with the current page (DSMUTTOC gets ".'sx F /text/./page/"),

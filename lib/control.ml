@@ -56,10 +56,10 @@ let set_file_params ctx cw name args =
   let toks =
     List.map
       (fun t ->
-        if String.length t > max_token then begin
+        if Chars.text_length t > max_token then begin
           Ctx.warn ctx ".%s: token %s longer than %d characters; truncated" cw t
             max_token;
-          String.sub t 0 max_token
+          Chars.text_sub t 0 max_token
         end
         else t)
       toks

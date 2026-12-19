@@ -43,15 +43,25 @@ let create () =
   reset t;
   t
 
-(* One position as written: digits, or letters (A = 1, Z = 26, AA = 27). *)
+(* One position as written: digits, or letters (A = 1, Z = 26, AA = 27).
+   A position too large for an [int] is invalid. *)
 let position s =
   let all p = s <> "" && String.for_all p s in
+  let base26 base =
+    String.fold_left
+      (fun n c ->
+        Option.bind n (fun n ->
+            let d = Char.code c - base in
+            if n > (max_int - d) / 26 then None else Some ((n * 26) + d)))
+      (Some 0) s
+  in
+  let with_style st = Option.map (fun n -> (n, st)) in
   if all (function '0' .. '9' -> true | _ -> false) then
-    Some (int_of_string s, Arabic)
+    with_style Arabic (int_of_string_opt s)
   else if all (function 'A' .. 'Z' -> true | _ -> false) then
-    Some (String.fold_left (fun n c -> (n * 26) + Char.code c - 64) 0 s, Upper)
+    with_style Upper (base26 64)
   else if all (function 'a' .. 'z' -> true | _ -> false) then
-    Some (String.fold_left (fun n c -> (n * 26) + Char.code c - 96) 0 s, Lower)
+    with_style Lower (base26 96)
   else None
 
 let letters base n =

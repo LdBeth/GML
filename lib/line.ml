@@ -33,7 +33,9 @@ let is_name_char = function
   | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '@' | '#' | '$' -> true
   | _ -> false
 
-let is_blank = Scan.is_blank
+(* The blank that ends a name is X'40' only; a tab (X'05') is a character
+   of its own, not a blank (LR p.118; see [Expr.is_blank]). *)
+let is_blank = Scan.is_space
 let max_macro_name = 10
 
 let index_from_opt s i c =

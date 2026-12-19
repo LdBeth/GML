@@ -119,7 +119,7 @@ type found =
   | Deferred of int * int * string
       (** a deferred reference for [a, b) ([Doc.symref]), not scanned again *)
 
-let is_blank c = c = ' ' || c = '\t'
+let is_blank = Scan.is_space
 
 (* A reference at [k] (s.[k] is the symbol character): its end, name,
    subscript and text as written (without the ending period). *)
@@ -243,7 +243,7 @@ let eval_attr st s prot a o =
   let r =
     match name with
     | "E" | "e" -> ( match operand with Ref (true, _, _) -> "1" | _ -> "0")
-    | "L" | "l" | "W" | "w" -> string_of_int (String.length text)
+    | "L" | "l" | "W" | "w" -> string_of_int (Chars.text_length text)
     | "T" | "t" ->
         if Expr.parse_int (String.trim text) <> None then "N" else "C"
     | "V" | "v" -> ( match operand with Ref (_, Some v, _) -> v | _ -> "")

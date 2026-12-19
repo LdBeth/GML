@@ -150,7 +150,7 @@ let split_lines s =
 
 let read_file path =
   match In_channel.with_open_bin path In_channel.input_all with
-  | s -> Ok (split_lines s)
+  | s -> Ok (split_lines (Chars.scrub s))
   | exception Sys_error e -> Error e
 
 let file_frame t ?(idx = 0) path lines =

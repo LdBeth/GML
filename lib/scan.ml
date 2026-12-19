@@ -1,16 +1,10 @@
 (* Low-level character, word, quote and delimiter scanning. *)
 
 let is_space c = c = ' '
-let is_blank c = c = ' ' || c = '\t'
 
 let skip_spaces s i =
   let n = String.length s in
   let rec go i = if i < n && is_space s.[i] then go (i + 1) else i in
-  go i
-
-let skip_blanks s i =
-  let n = String.length s in
-  let rec go i = if i < n && is_blank s.[i] then go (i + 1) else i in
   go i
 
 let drop_space a =
@@ -26,10 +20,10 @@ let first_word s =
       (String.sub s 0 i, String.trim (String.sub s i (String.length s - i)))
 
 let after_word s =
-  let i = skip_blanks s 0 in
+  let i = skip_spaces s 0 in
   let n = String.length s in
   let j = ref i in
-  while !j < n && not (is_blank s.[!j]) do
+  while !j < n && not (is_space s.[!j]) do
     incr j
   done;
   let k = if !j < n then !j + 1 else !j in

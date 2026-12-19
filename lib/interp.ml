@@ -179,13 +179,23 @@ let text ctx ~physical ~continued t =
                 if nofill then plain_text ctx ~eol t else Hints.implicit ctx w t
             ))
 
+(* [.su n]: substitution is on for the next [n] input lines. *)
+let count_subst_line ctx mode =
+  if mode = Ctx.Raw && ctx.Ctx.subst.lines > 0 then begin
+    ctx.subst.lines <- ctx.subst.lines - 1;
+    if ctx.subst.lines = 0 then ctx.subst.on <- false
+  end
+
 (* [.li] (LR p.230-231): literal lines are text even when they begin
    with the control word indicator, a blank or a tab: no control word,
    no implicit word ([.lb .lt .bl .nl], p.281), no separator split.  They
    are substituted and scanned for GML tags like other text lines
    (p.231 r2).  In literal mode only [.li off] is a control word. *)
-let literal_line ctx s =
-  let s = if ctx.Ctx.subst.on then Subst.string ~defer:true ctx s else s in
+let literal_line ctx mode s =
+  let on = mode = Ctx.Force_subst || ctx.Ctx.subst.on in
+  (* a literal line is an input line for [.su n] too *)
+  count_subst_line ctx mode;
+  let s = if on then Subst.string ~defer:true ctx s else s in
   text ctx ~physical:false ~continued:false s
 
 let li ctx ops =
@@ -270,10 +280,7 @@ let substitute_and_dispatch ctx mode s =
       ctx.Ctx.pass.line_queries <- [];
       let force = mode = Ctx.Force_subst in
       let on = force || ctx.subst.on in
-      if mode = Ctx.Raw && ctx.subst.lines > 0 then begin
-        ctx.subst.lines <- ctx.subst.lines - 1;
-        if ctx.subst.lines = 0 then ctx.subst.on <- false
-      end;
+      count_subst_line ctx mode;
       if not on then
         dispatch ctx ~physical:(mode = Ctx.Raw) ~substituted:false s
       else
@@ -304,7 +311,7 @@ let process ctx mode s =
           if literal_off ctx s then ctx.literal <- 0
           else begin
             if ctx.literal > 0 then ctx.literal <- ctx.literal - 1;
-            literal_line ctx s
+            literal_line ctx mode s
           end
       | Ctx.Raw | Ctx.Force_subst -> substitute_and_dispatch ctx mode s)
 

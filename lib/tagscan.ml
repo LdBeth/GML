@@ -34,7 +34,7 @@ let delims_of (ch : Chars.t) =
     ch.Chars.gml_delim
 
 let max_name = 8
-let is_blank = Scan.is_blank
+let is_blank = Scan.is_space
 let is_digit c = c >= '0' && c <= '9'
 
 let starts_with s i p =
@@ -119,7 +119,7 @@ type result = {
           p.186; taken anyway) *)
 }
 
-let skip_blanks = Scan.skip_blanks
+let skip_blanks = Scan.skip_spaces
 
 (* An unquoted value ends at a blank or the MCS.  DCF-VERIFY (not in LR
    Rel 4): whether the tag delimiter also ends it. *)

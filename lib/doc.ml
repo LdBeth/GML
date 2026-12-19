@@ -130,6 +130,9 @@ type t = {
           [gml:pageno] ([text]) *)
   dvars : (int, Tree.attrs) Hashtbl.t;
       (** the text variables of [.dv] ([define_variable]), by number *)
+  dv_ids : (Tree.attrs, int) Hashtbl.t;
+      (** the numbers of [dvars], by attributes: a variable defined again with
+          the same attributes keeps its number *)
 }
 
 let root_node = Node.N.doc
@@ -153,6 +156,7 @@ let create () =
     sr_used = Hashtbl.create 4;
     page_symbol = (fun () -> None);
     dvars = Hashtbl.create 8;
+    dv_ids = Hashtbl.create 8;
   }
 
 let configure t ~page_symbol ~report ~here =
@@ -489,11 +493,27 @@ let line_end t ~counted ~text =
    ([Hints.define_variable]). *)
 
 (** Define a text variable with the attributes of its hint (without [text]);
-    returns the value its symbol gets for [string]. *)
+    returns the value its symbol gets for [string]. The same attributes share a
+    number, so a variable redefined in a loop does not use up the plane-15
+    marks; when they are used up, the variable is plain text. *)
 let define_variable t attrs string =
-  let i = Hashtbl.length t.dvars + 1 in
-  Hashtbl.replace t.dvars i attrs;
-  Chars.dv_mark i ^ string ^ Chars.dv_end
+  let i =
+    match Hashtbl.find_opt t.dv_ids attrs with
+    | Some i -> Some i
+    | None ->
+        let i = Hashtbl.length t.dvars + 1 in
+        if i > Chars.mark_max then None
+        else begin
+          Hashtbl.replace t.dvars i attrs;
+          Hashtbl.replace t.dv_ids attrs i;
+          Some i
+        end
+  in
+  match i with
+  | Some i -> Chars.dv_mark i ^ string ^ Chars.dv_end
+  | None ->
+      t.report "too many text variables (.dv): the string is plain text";
+      string
 
 let dv_char = Chars.dv_char
 
@@ -576,11 +596,15 @@ let symref t name value =
     | Some n -> n
     | None ->
         let n = Hashtbl.length t.symrefs + 1 in
-        Hashtbl.replace t.symrefs name n;
-        Hashtbl.replace t.sr_names n name;
-        n
+        if n > Chars.mark_max then 0
+        else begin
+          Hashtbl.replace t.symrefs name n;
+          Hashtbl.replace t.sr_names n name;
+          n
+        end
   in
-  Chars.sr_mark n ^ value ^ Chars.sr_end
+  (* out of marks: the value now, not deferred *)
+  if n = 0 then value else Chars.sr_mark n ^ value ^ Chars.sr_end
 
 (** Has a running heading or footing referred to the global symbol [name] in its
     text? (A span taken out of a control word's operands, [.sk &n], does not

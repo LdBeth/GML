@@ -11,9 +11,8 @@ let parse_int s =
   else
     let digits = String.sub s start (n - start) in
     if String.for_all (function '0' .. '9' -> true | _ -> false) digits then
-      Option.map
-        (fun v -> if s.[0] = '-' then -v else v)
-        (int_of_string_opt digits)
+      (* the sign is parsed with the digits, so [min_int] is a number *)
+      int_of_string_opt s
     else None
 
 (* The blank that delimits .se/.if operands, macro and imbed parameters is
@@ -116,12 +115,23 @@ let eval_tokens ?(warn = ignore) toks =
         ((if s = '-' then -v else v), r)
     | r -> operand r
   in
+  let overflow () = raise (Bad "the result is too large") in
   let apply c v d =
     match c with
-    | '+' -> v + d
-    | '-' -> v - d
-    | '*' -> v * d
-    | _ -> if d = 0 then raise (Bad "division by zero") else v / d
+    | '+' ->
+        let r = v + d in
+        if v >= 0 = (d >= 0) && r >= 0 <> (v >= 0) then overflow () else r
+    | '-' ->
+        let r = v - d in
+        if v >= 0 <> (d >= 0) && r >= 0 <> (v >= 0) then overflow () else r
+    | '*' ->
+        let r = v * d in
+        if v <> 0 && (r / v <> d || (v = -1 && d = min_int)) then overflow ()
+        else r
+    | _ ->
+        if d = 0 then raise (Bad "division by zero")
+        else if v = min_int && d = -1 then overflow ()
+        else v / d
   in
   let rec go v = function
     | [] -> v
@@ -173,7 +183,7 @@ let is_expression toks =
 let max_unquoted = 16
 
 let long_word = function
-  | W w when w <> "" && w.[0] <> '&' && String.length w > max_unquoted ->
+  | W w when w <> "" && w.[0] <> '&' && Chars.text_length w > max_unquoted ->
       Some
         (Printf.sprintf
            "%s: an unquoted string has at most %d characters (put it in quotes)"
@@ -271,13 +281,10 @@ let se_value ?(sub = Fun.id) ?(warn = ignore) rhs =
           let* len =
             match l with
             | [ _; _; len ] -> number "substr" len
-            | _ -> Ok (String.length s - start + 1)
+            | _ -> Ok (Chars.text_length s - start + 1)
           in
           if start < 1 then Error "substr: the start must be at least 1"
-          else
-            let l = String.length s in
-            let a = min l (start - 1) in
-            Ok (String.sub s a (max 0 (min len (l - a))))
+          else Ok (Chars.text_sub s (start - 1) len)
       | _ -> Error "substr: string, start and length expected")
   | (W op, _, _) :: args
     when String.lowercase_ascii op = "index" && List.length args >= 1 -> (
@@ -286,13 +293,7 @@ let se_value ?(sub = Fun.id) ?(warn = ignore) rhs =
           let* () = short str in
           let h = arg str in
           let nd = match rest with nd :: _ -> arg nd | [] -> "" in
-          let lh = String.length h and ln = String.length nd in
-          let rec find i =
-            if i + ln > lh then 0
-            else if String.sub h i ln = nd then i + 1
-            else find (i + 1)
-          in
-          Ok (string_of_int (if ln = 0 then 0 else find 0))
+          Ok (string_of_int (Chars.text_index h nd))
       | [] -> Error "index: string and search string expected")
   | _ ->
       (* substitute the words in place, keeping the spacing *)
