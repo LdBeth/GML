@@ -9,7 +9,7 @@ Repeated .dv redefinition ID reuse, sorted macro line operations and self-modifi
   > Var: &v.
   > .* Out-of-order macro subscripts, append, deletion, value lookup, and self-modification
   > .dm m(20) /.ty step-20/
-  > .dm m(5) @.ty step-5;.dm m(15) /.ty step-15/;.dm m(20) off;.dm m(30) /...target .ty jumped-30/@
+  > .'dm m(5) @.ty step-5;.dm m(15) /.ty step-15/;.dm m(20) off;.dm m(30) /...target .ty jumped-30/@
   > .dm m(10) /.ty step-10/
   > .dm m(25) /.go target/
   > .dm m(10) a
@@ -34,7 +34,7 @@ Repeated .dv redefinition ID reuse, sorted macro line operations and self-modifi
   step-5
   step-10
   step-15
-  jumped-30/@
+  jumped-30
   in.gml:27: warning: element p implicitly closed by end tag :ebox
   <?xml version="1.0" encoding="UTF-8"?>
   <gml:doc xmlns:gml="urn:x-gml:canonical">Var: <gml:dv name="v" font="hi2" text="third" break="no"/>

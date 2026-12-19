@@ -16,11 +16,8 @@ UTF-8 and .dv character indexing, XML safety escaping, and PUA input scrubbing.
   >         ".ty s1=&s1. i1=&i1. L=&L'&u. Ld=&L'A&d.B. Wd=&W'A&d.B. i2=&i2.",
   >         ".im sub αβγδεζηθικ",
   >         "s2=&s2.",
-  >         ".* XML comment '--' and trailing '-', nonchars, C0, invalid UTF-8, PUA scrubbing",
   >     ]
   >     f.write(("\n".join(lines) + "\n").encode("utf-8"))
-  >     # Comment with -- and trailing -
-  >     #Wait: emit comment? No, XML comments come from... let's check if any cw emits Comment or test PUA/C0/FFFE/invalid byte in text!
   >     f.write(b"pua: \xee\x80\x80 \xf3\xb0\x80\x81 \xf4\x80\x80\x81\n")
   >     f.write(b"ctrl: \x01 nonchar: \xef\xbf\xbe \xef\xbf\xbf badutf8: \xff\n")
   > PY
