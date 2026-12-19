@@ -62,10 +62,11 @@ ROOT=`{if(~ $#ROOT 0) pwd; if not echo $ROOT}
 XSLT=$ROOT/xslt
 SAXON=/usr/local/bin/transform
 PROFILE=
-# -share: the profiles of the source tree (dune exec does not refresh
-# the copy of share/ in _build)
+# -share: the profiles of the source tree (_build's copy is not refreshed);
+# bin/main.exe is built once per mk run (unless GML is given), avoiding
+# per-target dune exec startup and build-lock contention
 DUNE=opam exec --switch gml -- dune
-GML=$DUNE exec --root $ROOT --display quiet -- gml -share $ROOT/share
+GML=`{if(~ $#GML 0) $DUNE build --root $ROOT --display quiet bin/main.exe >[1=2] && echo $ROOT/_build/default/bin/main.exe -share $ROOT/share; if not echo $GML}
 TEX=tex
 TEXENGINE=pdftex
 PASSES=4
@@ -85,6 +86,7 @@ TEXTAGSET=`{if(! ~ $"TAGSET '' && test -f $TAGSET/tagset.tex) echo $TAGSET/tagse
 # the profile is not one here: a mkfile that includes this one can add
 # "doc.xml: $TAGSET/profile.gml")
 $OUTDIR%.xml:Q: %.gml
+	if(~ $#GML 0) exit 1
 	sets=`{echo $SETS}
 	setargs=()
 	for(s in $sets) setargs=($setargs -set $s)

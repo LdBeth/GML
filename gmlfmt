@@ -101,10 +101,6 @@ if(! ~ $to xml resolved scoped semantic html tex){
 	own=$to
 }
 
-if(~ $#TMPDIR 0) TMPDIR=/tmp
-tmp=$TMPDIR/gmlfmt.$pid
-fn sigexit { rm -f $tmp.xml $tmp.r.xml $tmp.s.xml }
-
 setargs=()
 for(s in $sets) setargs=($setargs -set $s)
 # the semantic stages (html, scoped, semantic) are for the logical device
@@ -139,6 +135,11 @@ if(~ $to xml){
 	rungml
 	exit $gmlrc
 }
+if(~ $#TMPDIR 0) TMPDIR=/tmp
+tmpdir=`{/usr/bin/mktemp -d $TMPDIR/gmlfmt.XXXXXXXX}
+if(~ $#tmpdir 0 || ! test -d $tmpdir) exit 1
+tmp=$tmpdir/out
+fn sigexit { rm -rf $tmpdir }
 rungml > $tmp.xml
 switch($to){
 case resolved
