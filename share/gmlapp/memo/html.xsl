@@ -245,7 +245,6 @@
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="x-apple-disable-message-reformatting"/>
         <meta name="color-scheme" content="light dark"/>
-        <meta name="supported-color-schemes" content="light dark"/>
         <meta name="generator" content="GML memo html.xsl"/>
         <title>
           <xsl:value-of select="if ($title != '') then $title else if ($subject != '') then $subject else $lit-memo"/>
@@ -711,7 +710,7 @@
     </xsl:variable>
     <xsl:sequence select="string-join((
         '',
-        ':root { color-scheme: light dark; supported-color-schemes: light dark; }',
+        ':root { color-scheme: light dark; }',
         '@media (prefers-color-scheme: dark) {',
         $dark,
         '}',
