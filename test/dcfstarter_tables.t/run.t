@@ -32,7 +32,7 @@ of PL, CONCAT=NO).
   </c></row><row split="no"><c>Venus</c><c xml:space="preserve"><gml:fo fill="no" align="left" overdraw="extend" break="yes"/>Second<gml:fo fill="yes" align="justify" overdraw="extend" break="yes"/></c><c>wraps to a new row
   </c></row><tnote><gml:bf font="hi2" break="no"/>Note:
   <gml:pf initial="yes" break="no"/>A note.
-  </tnote><tcap><gml:sk n="1" unit="line" break="yes"/><gml:bf font="hi2" break="no"/>Table 1.
+  </tnote><tcap><gml:sk n="0.5" unit="line" break="yes"/><gml:bf font="hi2" break="no"/>Table 1.
   <gml:pf initial="yes" break="no"/>Planets</tcap><tdesc>:
   Two of them.
   </tdesc></table><gml:sk n="0.1" unit="i" break="yes"/><gml:sk n="0.75" unit="line" break="yes"/>Backward: Table 1 on page 1, and none: Table ID unknown.

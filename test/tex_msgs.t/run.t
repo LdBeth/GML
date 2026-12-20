@@ -31,4 +31,4 @@ answers of a previous pass.
   $ totex title
   $ tex -interaction batchmode title.tex > /dev/null
   $ gml -profile dcfstarter -pass 2 -passes 2 -aux title.gmlaux -o title.xml title.gml 2>&1 | sed 's/ (in macro.*): / /'
-  title.gml:64 +++DSMGML043I TITLE PAGE SPANS MULTIPLE PAGES. (page 3)
+  title.gml:64 +++DSMGML043I TITLE PAGE SPANS MULTIPLE PAGES. (page 4)

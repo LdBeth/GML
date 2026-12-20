@@ -18,8 +18,8 @@ frontm><,dh level=0,spec=ntc><,dh level=1,spec=ntc><,dh level=2,spec=ntc><,dh le
 ><
 tlist><
 :tlist-entries title=List of Tables><
-,tlist-entry refid=planets,num=1>{Table 1. Some planets}{<,pageref refid=planets>}<
-,tlist-entry refid=sched,num=2>{Table 2. A timetable}{<,pageref refid=sched>}<
+,tlist-entry refid=planets,num=1>{Table&160;1.\ Some planets}{<,pageref refid=planets>}<
+,tlist-entry refid=sched,num=2>{Table&160;2.\ A timetable}{<,pageref refid=sched>}<
 ><
 ><
 .in left=0,unit=ch><
@@ -105,8 +105,7 @@ tnote><=Note:><,bf font=hi2>Note:
 <
 ><
 tcap><=Table&160;1.><
-.sk n=1,unit=line><,bf font=hi2>Table 1.
-<,pf initial>Some planets<
+.sk n=0.5,unit=line><,bf font=hi2>Table&160;1.<,pf initial>\ Some planets<
 ><
 tdesc>:
 Three of the eight.
@@ -136,8 +135,7 @@ c>Lab work
 ><
 ><
 tcap><=Table&160;2.><
-.sk n=1,unit=line><,bf font=hi2>Table 2.
-<,pf initial>A timetable<
+.sk n=0.5,unit=line><,bf font=hi2>Table&160;2.<,pf initial>\ A timetable<
 ><
 ><
 .sk n=0.1,unit=i><

@@ -294,6 +294,7 @@
 % scheme then in effect.
 {\catcode`p=12 \catcode`t=12 \gdef\gml@rmdim#1pt{#1}}
 \def\gml@strip#1{\expandafter\gml@rmdim\the#1}
+\def\gml@ttstr{tt}
 \def\gml@sized#1#2{\gml@sizedim{#2}%
   \expandafter\ifx\csname gml@sf@#1@\number\gml@dima\endcsname\relax
     \expandafter\ifx\csname gml@fspec@#1\endcsname\relax
@@ -302,7 +303,8 @@
     \edef\gml@tmpa{\global\font\expandafter\noexpand
       \csname gml@sf@#1@\number\gml@dima\endcsname=\gml@fspec\space at \number\gml@dima sp}%
     \gml@tmpa\fi
-  \fam\m@ne\csname gml@sf@#1@\number\gml@dima\endcsname}
+  \def\gml@tmpa{#1}\ifx\gml@tmpa\gml@ttstr\fam\ttfam\else\fam\m@ne\fi
+  \csname gml@sf@#1@\number\gml@dima\endcsname}
 \def\gml@sizedim#1{\gml@sizesign#1\gml@nil
   \gml@dimb=\gml@fsize\relax\divide\gml@dimb by 10
   \gml@dima=\gml@strip\gml@dimc\gml@dimb}
@@ -351,8 +353,8 @@
 \gmlindexcolumns=2
 \def\gml@colsep{2em}
 \def\gml@tocpage{2.5em}
-\def\gml@figpad{4pt}
-\def\gml@rulesep{3pt}
+\def\gml@figpad{6pt}
+\def\gml@rulesep{4pt}
 \def\gml@folioprefix{}
 
 % ---- utilities -------------------------------------------------------------
@@ -567,7 +569,9 @@
     \hangindent\gml@ofdim\hangafter\@ne\global\gml@ofstate\tw@
   \or\hangindent\gml@ofdim\hangafter\z@\fi
   \global\gml@pqhi\hangindent\global\gml@pqha\hangafter
-  \gml@rcsync\global\gml@celltopfalse}
+  \gml@rcsync
+  \ifgml@incell\ifgml@celltop\vrule width\z@ height.7\baselineskip depth\z@\fi\fi
+  \global\gml@celltopfalse}
 
 % ---- vertical space ------------------------------------------------------------
 % \gml@vskip: a DCF skip (.sk): discarded at the top of a page, and
@@ -1185,7 +1189,7 @@
 \def\gml@bx@pos{\ifgml@bxfirst\global\gml@bxleft\gml@dima\gml@bxfirstfalse\fi
   \global\gml@bxright\gml@dima}
 \def\gml@bxrule{\gml@dima\gml@bxright\advance\gml@dima-\gml@bxleft
-  \ifdim\gml@dima>\z@\par\nointerlineskip\vskip\gml@rulesep
+  \ifdim\gml@dima>\z@\par\gml@tbl@depthfix\nointerlineskip\vskip\gml@rulesep
     \gml@dimb\leftskip\advance\gml@dimb\gml@bxleft
     \moveright\gml@dimb\vbox{\hrule width\gml@dima height\gml@bxwd}\vskip\gml@rulesep\fi}
 \gml@bxwd=.3mm
@@ -1251,8 +1255,9 @@
   \else\gml@hrposfalse\gml@forwords\gml@tv\gml@hr@tok
     \ifnum\gml@hrmode=\@ne\gml@hr@right\gml@hr@flush\fi
     \ifgml@hrpos\else\gml@hrstart-\leftskip\gml@hr@right\gml@hr@flush\fi\fi
-  \nointerlineskip\vskip\gml@rulesep\moveright\leftskip\box\gml@box
-  \vskip\gml@rulesep}
+  \ifdim\prevdepth>-\@m\p@\gml@tbl@depthfix\nointerlineskip\vskip\gml@rulesep
+  \else\nointerlineskip\fi
+  \moveright\leftskip\box\gml@box\vskip\gml@rulesep}
 % .kp: keeps cannot be boxed across hints; on/float/delay forbid page
 % breaks (between lines and at element skips) until .kp off; .kp v is a
 % conditional page eject
@@ -1300,14 +1305,22 @@
 \def\gml@fl@one#1{\ifx\gml@fontcmd\relax
   \expandafter\ifx\csname gml@font@#1\endcsname\relax\else
   \expandafter\let\expandafter\gml@fontcmd\csname gml@font@#1\endcsname\fi\fi}
+\let\gml@lsnorm\empty \def\gml@lsfac{1}
+\def\gml@lsassign#1#2{\ifinner\def#1{#2}\else\gdef#1{#2}\fi}
+\def\gml@updbs{\ifx\gml@inhead\gml@yes\else
+  \ifx\gml@lsnorm\empty\gml@dima\gml@basebs\else\gml@dima\gml@lsnorm\relax\fi
+  \gml@dimb=1.2\fontdimen6\font
+  \ifdim\gml@dimb>\gml@dima\gml@dima\gml@dimb\fi
+  \gml@dima=\gml@lsfac\gml@dima
+  \ifinner\baselineskip\gml@dima\relax\else\global\baselineskip\gml@dima\relax\fi\fi}
 \gmldefhint{bf}{\gml@hget{font}\gml@tv\gml@hget{restart}\gml@tmpb
   \ifx\gml@tmpb\gml@yes\gml@fontquiettrue\fi\gml@fontlookup\gml@tv
-  \ifx\gml@fontcmd\relax\else\gml@hsetfontcmd\fi\gml@apply}
+  \ifx\gml@fontcmd\relax\else\gml@hsetfontcmd\fi\gml@apply\gml@updbs}
 \gmldefhint{pf}{\gml@hget{font}\gml@tv
   \ifx\gml@tv\empty\let\gml@fontcmd\empty\gml@hsetfontcmd
   \else\gml@fontquiettrue\gml@fontlookup\gml@tv
     \ifx\gml@fontcmd\relax\let\gml@fontcmd\empty\fi
-    \gml@hsetfontcmd\fi\gml@apply}
+    \gml@hsetfontcmd\fi\gml@apply\gml@updbs}
 % .df NAME spec: tex.xsl parses the spec (os us up font face family size
 % bold italic).  A page printer has real faces where a line device
 % overstrikes and underscores, so OS (overstrike) is bold and US
@@ -1323,7 +1336,7 @@
 % from this definition alone.  The
 % definition is global; \gmldeffont{NAME}{...} after it overrides it.
 \gmldefhint{df}{\gml@hget{name}\gml@tv\gml@lower\gml@tv\let\gml@dfname\gml@tmpl
-  \gml@hget{os}\gml@dfos\gml@hget{us}\gml@dfus
+  \gml@hget{os}\gml@dfos\gml@hget{us}\gml@dfus\gml@hget{up}\gml@dfup
   \gml@hget{bold}\gml@dfb\gml@hget{italic}\gml@dfi
   \gml@hget{family}\gml@dffam\gml@hget{size}\gml@dfsize\gml@hget{font}\gml@dffont
   \ifx\gml@dfos\gml@yes\let\gml@dfb\gml@yes\fi
@@ -1342,7 +1355,8 @@
       \expandafter\ifx\csname gml@font@\gml@tmpl\endcsname\relax\else
         \expandafter\let\expandafter\gml@dfcmd\csname gml@font@\gml@tmpl\endcsname\fi
     \fi\fi
-  \expandafter\global\expandafter\let\csname gml@font@\gml@dfname\endcsname\gml@dfcmd}
+  \expandafter\global\expandafter\let\csname gml@font@\gml@dfname\endcsname\gml@dfcmd
+  \expandafter\global\expandafter\let\csname gml@dfup@\gml@dfname\endcsname\gml@dfup}
 \def\gml@slotcmd@rm{\noexpand\rm} \def\gml@slotcmd@it{\noexpand\it}
 \def\gml@slotcmd@bf{\noexpand\bf} \def\gml@slotcmd@bi{\noexpand\gml@bi}
 \def\gml@slotcmd@tt{\noexpand\tt} \def\gml@slotcmd@ss{\noexpand\gml@ss}
@@ -1406,10 +1420,14 @@
 \def\gml@tw@a#1 #2 #3\gml@nil{\def\gml@wa{#1}\def\gml@wb{#2}}
 \gmldefhint{ls}{\gml@hget{spec}\gml@tv\gml@twowords\gml@tv
   \ifx\gml@wa\gml@bystr
-    \ifx\gml@wb\empty\else\global\baselineskip\gml@wb\gml@basebs\fi
+    \ifx\gml@wb\empty\else\expandafter\gml@lsassign\expandafter\gml@lsfac\expandafter{\gml@wb}\gml@updbs\fi
   \else\ifx\gml@wa\gml@normalstr
-    \ifx\gml@wb\empty\global\baselineskip\gml@basebs
-    \else\gml@dimtok\gml@wb\gml@dima\global\baselineskip\gml@dima\fi\fi\fi}
+    \gml@lsassign\gml@lsfac{1}%
+    \ifx\gml@wb\empty\gml@lsassign\gml@lsnorm{}%
+    \else\gml@dimtok\gml@wb\gml@dima
+      \edef\gml@tmpd{\the\gml@dima}%
+      \expandafter\gml@lsassign\expandafter\gml@lsnorm\expandafter{\gml@tmpd}\fi
+    \gml@updbs\fi\fi}
 % .ws / .es normal [h] | by f
 \def\gml@wordspace#1{\gml@hget{spec}\gml@tv\gml@twowords\gml@tv
   \ifx\gml@wa\gml@bystr\ifx\gml@wb\empty\else
@@ -1473,15 +1491,13 @@
   \let\gml@fontcmd\relax\ifx\gml@tv\empty\else\gml@fontlookup\gml@tv\fi
   \ifx\gml@fontcmd\relax\else\gml@fontcmd\fi
   \ifx\gml@tu\empty\gml@dima\z@\else\gml@dimtok\gml@tu\gml@dima\fi
-  \advance\leftskip\gml@dima \hangindent2em \hangafter\@ne
+  \advance\gml@dima\leftskip
   \ifx\gml@tcdot\gml@no
+    \leftskip\gml@dima \hangindent2em \hangafter\@ne
     \rightskip\z@ plus 1fil\parfillskip\z@ plus 1fil
-    \noindent\gml@tctext\enspace\enspace\gml@tcpage
-  \else
-    \rightskip3em plus 1fil\parfillskip-\rightskip
-    \noindent\gml@tctext\nobreak\leaders\hbox to .6em{\hss.\hss}\hfill
-    \nobreak\hbox to 3em{\hss\gml@tcpage}\fi
-  \par\endgroup}
+    \noindent\gml@tctext\enspace\enspace\gml@tcpage\par
+  \else\gml@leaderline\gml@tctext\gml@tcpage\fi
+  \endgroup}
 % .dv text variables (SH35-0069 p.258-261, SX26-3723): gml:dv where the
 % variable is used, text= in font= (a .df/.bf name), raised by baseline=
 % (a vertical space; negative lowers it, as .sb).  A shifted variable is
@@ -1548,7 +1564,10 @@
 % before a heading), and without one before the write the page could
 % not break before a heading that has an anchor
 \def\gml@shipwrite#1{\edef\gml@tmpa{\write\gml@refout{#1}}%
-  \ifvmode\vskip\z@\gml@tmpa\nobreak\else\gml@tmpa\fi}
+  \ifvmode\ifdim\lastskip>\z@
+    \skip@\lastskip\vskip-\skip@\gml@tmpa\nobreak\vskip\skip@
+  \else\vskip\z@\gml@tmpa\nobreak\fi
+  \else\gml@tmpa\fi}
 % <@NAME>, anchor=: a page-reference target
 \def\gml@anchor#1{\ifgml@reffile
   \gml@shipwrite{.se \gml@pfx@anchor\gml@enc{#1} = '\noexpand\gml@folio'}\fi}
@@ -1881,10 +1900,10 @@
   \def\gml@symval#1#2{\expandafter\ifx\csname gml@mk@#1\endcsname\relax
       \global\advance\gml@symclasses\@ne
       \expandafter\xdef\csname gml@mk@#1\endcsname{\number\gml@symclasses}\fi
-    \gml@symnbfalse
-    \ifvmode\ifnum\lastnodetype>10 \ifnum\lastnodetype<14 \gml@symnbtrue\fi\fi\fi
-    \marks\csname gml@mk@#1\endcsname{\noexpand\gml@mv{\unexpanded{#2}}}%
-    \ifgml@symnb\nobreak\fi}
+    \ifvmode\gml@rcvglue
+      \marks\csname gml@mk@#1\endcsname{\noexpand\gml@mv{\unexpanded{#2}}}%
+      \gml@rcvafter
+    \else\marks\csname gml@mk@#1\endcsname{\noexpand\gml@mv{\unexpanded{#2}}}\fi}
   \def\gml@symtop{\global\gml@symtopfalse
     \ifvoid\@cclv\else{\vbadness\@M\vfuzz\maxdimen
       \splittopskip\z@skip\splitmaxdepth\maxdimen
@@ -1970,7 +1989,7 @@
 % the head level", p.138: italic, as a .df US font is).  UP is done by
 % tex.xsl; NUM, HANG, SECT and the table of contents options are not
 % used here.
-\def\gml@dhkeys{font pa spbf skbf spaf align runin hy us}
+\def\gml@dhkeys{font pa spbf skbf spaf align runin hy us up}
 \gmldefhint{dh}{\gml@hget{level}\gml@dhl\gml@hget{reset}\gml@tv
   \ifx\gml@tv\gml@yes\gml@forwords\gml@dhkeys\gml@dh@clear\fi
   \gml@forwords\gml@dhkeys\gml@dh@set}
@@ -1980,11 +1999,19 @@
   \csname gml@dh@\gml@dhl @#1\endcsname\relax}
 \def\gml@dhget#1#2{\expandafter\let\expandafter\gml@dhv\csname gml@dh@#1@#2\endcsname
   \ifx\gml@dhv\relax\let\gml@dhv\empty\fi}
-\def\gml@headstart#1{\par
+\def\gml@headneed#1{\gml@dima=3.5\baselineskip
+  \ifx\gml@dhskbf\empty\advance\gml@dima20bp\else
+    \gml@dimtok\gml@dhskbf\gml@dimb\advance\gml@dima\gml@dimb\fi
+  \gml@dhget{#1}{spaf}\ifx\gml@dhv\empty\advance\gml@dima11bp\else
+    \gml@dimtok\gml@dhv\gml@dimb\advance\gml@dima\gml@dimb\fi
+  \gml@needspace\gml@dima}
+\def\gml@headstart#1{\par\let\gml@inhead\gml@yes
   \gml@dhget{#1}{pa}\let\gml@dhpa\gml@dhv
   \ifx\gml@dhpa\empty\expandafter\let\expandafter\gml@dhpa\csname gml@head@new@#1\endcsname\fi
   \ifx\gml@dhpa\gml@yes\gml@chapnewpage\fi
   \gml@dhget{#1}{spbf}\let\gml@dhspbf\gml@dhv\gml@dhget{#1}{skbf}\let\gml@dhskbf\gml@dhv
+  \ifx\gml@dhpa\gml@yes\else\gml@dhget{#1}{runin}\ifx\gml@dhv\gml@yes\else
+    \gml@headneed{#1}\fi\fi
   \ifx\gml@dhspbf\empty\ifx\gml@dhskbf\empty\csname gml@head@sp@#1\endcsname\fi
   \else\gml@dimtok\gml@dhspbf\gml@dima\gml@vspace\gml@dima\fi
   \ifx\gml@dhskbf\empty\else\gml@dimtok\gml@dhskbf\gml@dima\gml@vskip\gml@dima\fi
@@ -2011,8 +2038,14 @@
   \expandafter\gml@headstart\expandafter{\gml@lvl}}
 \gmldefend{gml:h}{\expandafter\gml@headend\expandafter{\gml@lvl}}
 % a heading with a literal text (the generated lists)
-\def\gml@sectionhead#1{\begingroup\gml@headstart1#1\gml@headend1\endgroup
-  \gml@apply}
+\def\gml@sectionhead#1{\begingroup\gml@headstart1%
+  \gml@dhget1{up}\ifx\gml@dhv\gml@yes\gml@foundtrue\else
+    \gml@foundfalse\gml@dhget1{font}\ifx\gml@dhv\empty\def\gml@dhv{hd1}\fi
+    \gml@lower\gml@dhv
+    \expandafter\ifx\csname gml@dfup@\gml@tmpl\endcsname\gml@yes\gml@foundtrue\fi\fi
+  \ifgml@found\gml@upword{#1}\else#1\fi
+  \gml@headend1\endgroup\gml@apply}
+\gmldefend{liref}{\spacefactor\@m}
 
 % ---- figures ---------------------------------------------------------------------------------------
 % frame=rule (default): rules above and below; box; none; any other value:
@@ -2027,17 +2060,17 @@
   \ifx\gml@tv\gml@inlinestr\midinsert
   \else\ifgml@chappage\midinsert\else\topinsert\fi\fi
   \gml@aget{frame}\gml@figframe\ifx\gml@figframe\empty\let\gml@figframe\gml@rulestr\fi
-  \setbox\gml@figbox\vbox\bgroup\gml@infigtrue
+  \setbox\gml@figbox\vbox\bgroup\gml@infigtrue\global\gml@celltoptrue
   \ifx\gml@figframe\gml@boxstr\advance\gml@elemhsize-2\gml@figpad
     \advance\gml@elemhsize-.8pt\fi}
 \gmldefstart{fig}{\gml@figopen\gml@apply}
-\gmldefend{fig}{\par\egroup
+\gmldefend{fig}{\par\egroup\global\gml@celltopfalse
   \ifx\gml@figframe\gml@rulestr\hrule\kern\gml@figpad\box\gml@figbox\kern\gml@figpad\hrule
   \else\ifx\gml@figframe\gml@boxstr\vbox{\hrule\hbox{\vrule\kern\gml@figpad
       \vbox{\kern\gml@figpad\box\gml@figbox\kern\gml@figpad}\kern\gml@figpad\vrule}\hrule}%
   \else\ifx\gml@figframe\gml@nonestr\box\gml@figbox
   \else\gml@charrule\gml@figframe\box\gml@figbox\gml@charrule\gml@figframe
-  \fi\fi\fi\endinsert}
+  \fi\fi\fi\gml@aget{place}\gml@tv\ifx\gml@tv\gml@inlinestr\else\vskip4\p@\fi\endinsert}
 
 % ---- tables ------------------------------------------------------------------------------------------
 % Starter Set tables (SH20-9186 ch. 7), as resolve.xsl gives them:
@@ -2098,8 +2131,9 @@
 % every step is a \gml@tbl@... macro and every element a
 % \gml@NAME@start/end, so all can be redefined.
 \def\gml@tablerule{.4pt}
-\def\gml@cellhpad{4pt}
-\def\gml@cellvpad{2pt}
+\def\gml@tablehdrule{.85pt}
+\def\gml@cellhpad{5pt}
+\def\gml@cellvpad{3pt}
 \newdimen\gml@tblwd \newdimen\gml@tbloff \newdimen\gml@tblrule
 \newdimen\gml@tA \newdimen\gml@tR \newdimen\gml@tU \newdimen\gml@tS \newdimen\gml@tX
 \newdimen\gml@tW \newdimen\gml@tH \newdimen\gml@tI \newdimen\gml@tY
@@ -2174,7 +2208,10 @@
     \gml@pqrows{\gml@tbl@box{tft}\gml@tblslot}%
     \nointerlineskip\copy\gml@tbl@box{tft}\gml@tblslot
     \ifvoid\gml@tftfns\else\unvbox\gml@tftfns\fi\fi
-  \ifgml@tblmarks\mark{-}\fi\prevdepth\z@\fi}
+  \ifgml@tblmarks\mark{-}\fi\prevdepth\z@
+  \gml@dima\gml@tbloff\advance\gml@dima\gml@tblwd
+  \advance\gml@dima\gml@elemright\advance\gml@dima\gml@hintright
+  \ifdim\gml@dima<\gml@elemhsize\gml@elemhsize\gml@dima\gml@applyhsize\fi\fi}
 % -- columns: \gml@tbl@cols{cwidths} sets \gml@tblncols and \gml@tx@k
 % (k = 0..n, the grid positions in sp); k* shares in hundredths
 \def\gml@tbl@cols#1{\gml@tblncols\z@\gml@tA\z@\gml@tK\z@\gml@tbllaststar\z@
@@ -2209,6 +2246,7 @@
 \def\gml@tbl@rowbegin{\ifx\gml@tsub\empty\def\gml@tsub{1}\fi\gml@tblS\gml@tsub\relax
   \ifx\gml@tv\empty\def\gml@tv{1*}\fi
   \gml@tbl@cols\gml@tv\global\gml@tblncell\z@}
+\def\gml@thdstr{thd} \def\gml@tftstr{tft}
 \def\gml@tbl@rowend{%
   \gml@tblk\z@\gml@tbl@zeroloop
   \gml@tblb\@ne\gml@tbl@bloop
@@ -2216,8 +2254,16 @@
   \gml@tblk\z@\gml@tbl@yloop
   \gml@tH\gml@tY\advance\gml@tH\gml@tblrule
   \gml@tW\gml@tbl@x{\the\gml@tblncols}%
-  \setbox\gml@rowbox\hbox{\kern\gml@tbloff\vbox to\gml@tH{\hbox to\gml@tW{%
-    \gml@tbli\z@\gml@tbl@placeloop\hfil}\vss}}%
+  \setbox\gml@rowbox\vbox to\gml@tH{\hbox to\gml@tW{%
+    \gml@tbli\z@\gml@tbl@placeloop\hfil}\vss}%
+  \ifx\gml@rowdest\gml@thdstr
+    \setbox\gml@rowbox\vbox{\box\gml@rowbox\nointerlineskip
+      \kern-\gml@tblrule\hrule height\gml@tablehdrule width\gml@tW}%
+  \else\ifx\gml@rowdest\gml@tftstr
+    \setbox\gml@rowbox\vbox{\hrule height\gml@tablehdrule width\gml@tW
+      \kern-\gml@tblrule\nointerlineskip\box\gml@rowbox}%
+  \fi\fi
+  \setbox\gml@rowbox\hbox{\kern\gml@tbloff\box\gml@rowbox}%
   \csname gml@tbl@dest@\gml@rowdest\endcsname}
 \def\gml@tbl@zeroloop{\ifnum\gml@tblk<\gml@tblS\advance\gml@tblk\@ne
   \expandafter\def\csname gml@th@\the\gml@tblk\endcsname{0}\expandafter\gml@tbl@zeroloop\fi}
@@ -2414,15 +2460,18 @@
   \interlinepenalty\interfootnotelinepenalty
   \splittopskip\ht\strutbox\splitmaxdepth\dp\strutbox\floatingpenalty\@MM
   \leftskip\z@skip\rightskip\z@skip\spaceskip\z@skip\xspaceskip\z@skip
-  \parindent\z@
-  \textindent{#1}\footstrut\gml@rcflow\futurelet\next\fo@t}
+  \parindent\z@\def\gml@tmpa{#1}%
+  \ifx\gml@tmpa\empty\else\textindent{#1}\footstrut\fi
+  \gml@rcflow\futurelet\next\fo@t}
 % plain's \@foot ends the footnote's last paragraph with the \insert;
 % in a footnote with a queue of its own (\gml@pqenter) \par ends it
 % first, so it takes the shape of a FOR, AFTER or .il given in it
 % (\gml@pqshape); a tag set's footnote without one is left as plain's,
 % so it does not take the shape of the text around it
 \def\@foot{\strut\gml@rcflowend\ifgml@pqown\par\fi\egroup}
-\def\gml@fnsetup{\gml@elemleft\z@\gml@elemright\z@\gml@elemhsize\hsize}
+\def\gml@fnsetup{\gml@elemleft\z@\gml@elemright\z@\gml@elemhsize\hsize
+  \gml@hintleft\z@\gml@hintright\z@\gml@hintll\z@\gml@ofstate\z@
+  \gml@basebs\baselineskip}
 % in a table cell the \insert is built in \gml@tblfns, at the width of the
 % text around the table; \gml@tbl@rowend's destination puts it on the page.
 % \gml@tbl@fnhold{mark}: the footnote's \insert is built inside
@@ -2435,14 +2484,23 @@
     \global\setbox\gml@fnleader\vbox\bgroup\gml@runsetup
   \else\ifgml@incell\gml@tbl@hfnstart\else\let\gml@fnclose\egroup
     \gml@vfootnote{}\bgroup\gml@fnsetup\fi\fi}
-\gmldefend{gml:fn}{\ifx\gml@fnkind\gml@leaderstr\par\egroup\else\gml@fnclose\fi}
+\gmldefend{gml:fn}{\ifx\gml@fnkind\gml@leaderstr\par
+    \ifdim\lastskip>\z@\unskip\fi\egroup
+    \ifnum\count\footins>\z@
+      \gml@dima\ht\gml@fnleader\advance\gml@dima\dp\gml@fnleader
+      \global\skip\footins=\gml@dima plus4\p@ minus4\p@\fi
+  \else\gml@fnclose\fi}
 % a .fn block in a table cell: held in \gml@tblfns
 \def\gml@tbl@hfnstart{\gml@tbl@fnhold{}}
 % the cell's font, fill and alignment do not reach its footnotes
 \def\gml@tbl@fnreset{\def\gml@efont{\rm}\gml@efontstamp\z@\let\gml@efill\empty
   \let\gml@ealign\empty\gml@preservefalse\parfillskip\z@ plus1fil}
 \let\gml@plainfootnoterule\footnoterule
-\def\footnoterule{\ifgml@userleader\copy\gml@fnleader\kern2pt
+\def\footnoterule{\ifgml@userleader
+    \ifnum\count\footins>\z@
+      \gml@dima\ht\gml@fnleader\advance\gml@dima\dp\gml@fnleader
+      \kern-\gml@dima\fi
+    \copy\gml@fnleader
   \else\gml@plainfootnoterule\fi}
 
 % ---- table of contents, lists of illustrations and tables ---------------------------------------
@@ -2453,9 +2511,10 @@
 \def\gml@tocind#1{\ifnum#1<2 \gml@dima\z@\else\gml@cnta#1\advance\gml@cnta\m@ne
   \multiply\gml@cnta\tw@\gml@dima\gml@cnta\gml@chwidth\fi}
 \def\gml@leaderline#1#2{% text page
-  \leftskip\gml@dima\rightskip\gml@tocpage plus1fil\parfillskip-\rightskip
-  \noindent#1\nobreak
-  \leaders\hbox to.75em{\hss.\hss}\hfill\nobreak\hbox to\gml@tocpage{\hss#2}\par}
+  \leftskip\gml@dima\hangindent2em\hangafter\@ne
+  \rightskip\gml@tocpage plus1fil\parfillskip-\rightskip
+  \noindent#1\nobreak\kern.3em
+  \leaders\hbox to.65em{\hss.\hss}\hfill\nobreak\hbox to\gml@tocpage{\hss#2}\par}
 % the heading (title=) and the list's group, inside the element's
 \def\gml@listhead{\gml@aget{title}\gml@tv
   \expandafter\gml@sectionhead\expandafter{\gml@tv}\begingroup\hyphenpenalty\@M}
@@ -2482,11 +2541,13 @@
 \def\gml@ixhead{\gml@listhead
   \ifnum\gmlindexcolumns>\@ne
     \gml@dima\hsize\advance\gml@dima-\gml@colsep\divide\gml@dima\tw@
-    \setbox\gml@ixbox\vbox\bgroup\hsize\gml@dima\gml@elemhsize\gml@dima\gml@apply
+    \setbox\gml@ixbox\vbox\bgroup\hsize\gml@dima\gml@elemhsize\gml@dima
+      \global\gml@celltoptrue\gml@apply
   \fi}
-\def\gml@ixfoot{\par\ifnum\gmlindexcolumns>\@ne\egroup\gml@ixsplit\fi\endgroup\gml@apply}
+\def\gml@ixfoot{\par\ifnum\gmlindexcolumns>\@ne\egroup\global\gml@celltopfalse\gml@ixsplit\fi
+  \endgroup\gml@apply}
 \gml@deflist{index}\gml@ixhead\gml@ixfoot
-\def\gml@ixsplit{\begingroup\splittopskip\baselineskip\splitmaxdepth\maxdepth
+\def\gml@ixsplit{\begingroup\splittopskip\ht\strutbox\splitmaxdepth\maxdepth
   \vbadness\@M\gml@cntb\z@
   \loop\ifdim\ht\gml@ixbox>\z@\advance\gml@cntb\@ne
     \endgraf\penalty\@M
@@ -2503,21 +2564,38 @@
   \repeat\endgroup}
 \gmldefhint{index-group}{\par\gml@vskip\baselineskip\gml@hget{letter}\gml@tmpd
   \ifx\gml@tmpd\empty\else\noindent{\bf\gml@tmpd}\par\nobreak\fi}
+\def\gml@ixqqstr{??} \def\gml@ixsepstr{sep} \def\gml@ixrngstr{range}
+\def\gml@ixflush{\ifx\gml@ixp@pg\relax\else
+  \ifx\gml@ixp@sep\gml@ixsepstr,\ \else\ifx\gml@ixp@sep\gml@ixrngstr--\fi\fi
+  \ifx\gml@ixp@maj\gml@yes{\bf\gml@ixp@pg}\else\gml@ixp@pg\fi
+  \let\gml@ixp@pg\relax\fi}
 \gmldefhint{index-entry}#1#2{\par\begingroup\gml@ixtags\gml@hget{level}\gml@tv
   \gml@cnta\gml@tv\relax\advance\gml@cnta\m@ne
   \gml@dima\gml@cnta\gml@chwidth\multiply\gml@dima\tw@\advance\leftskip\gml@dima
   \rightskip\z@ plus3em\hangindent4\gml@chwidth\hangafter\@ne
-  \noindent#1#2\par\endgroup}
+  \let\gml@ixp@pg\relax\let\gml@ixp@maj\empty\let\gml@ixp@sep\empty
+  \def\gml@ixnextsep{first}%
+  \noindent#1#2\gml@ixflush
+  \def\gml@tmpa{#2}\par\ifx\gml@tmpa\empty\nobreak\fi\endgroup}
 \gmldefhint{ixfirst}{,\ }
-\gmldefhint{ixsep}{,\ }
-\gmldefhint{ixrangesep}{--}
+\gmldefhint{ixsep}{\def\gml@ixnextsep{sep}}
+\gmldefhint{ixrangesep}{\def\gml@ixnextsep{range}}
 \gmldefhint{ixref}{\gml@hget{text}\gml@tv\gml@hget{major}\gml@tu
   \ifx\gml@tv\empty\gml@hget{refid}\gml@tw
-    \ifx\gml@tu\gml@yes{\bf\gml@pagenumber\gml@tw}\else\gml@pagenumber\gml@tw\fi
-  \else\gml@tv\fi}
+    \expandafter\let\expandafter\gml@tmpa\csname gml@pg@\gml@enc\gml@tw\endcsname
+    \ifx\gml@tmpa\relax\global\gml@refschangedtrue\let\gml@ixcurpg\gml@ixqqstr
+    \else\edef\gml@ixcurpg{\gml@tmpa}\fi
+  \else\let\gml@ixcurpg\gml@tv\fi
+  \gml@foundfalse
+  \ifx\gml@ixp@pg\relax\else\ifx\gml@ixcurpg\gml@ixqqstr\else
+    \ifx\gml@ixcurpg\gml@ixp@pg\gml@foundtrue\fi\fi\fi
+  \ifgml@found\ifx\gml@tu\gml@yes\let\gml@ixp@maj\gml@yes\fi
+  \else\gml@ixflush
+    \let\gml@ixp@pg\gml@ixcurpg\let\gml@ixp@maj\gml@tu\let\gml@ixp@sep\gml@ixnextsep
+  \fi}
 % In an entry < is expandable for the references that are only text
-% (\gml@ixt@,NAME: <,ixfirst> <,ixsep> <,ixrangesep>): their punctuation
-% joins the text before it (the term, a page number) as text would, with
+% (\gml@ixt@,NAME: <,ixfirst>): its punctuation
+% joins the text before it (the term) as text would, with
 % the font's kern ("order,"); any other tag is read as usual.
 \begingroup\catcode`\<=\active
 \gdef\gml@ixtags{\let<\gml@ixtag}
@@ -2529,7 +2607,7 @@
 \def\gml@ixtext#1{\expandafter\edef\csname gml@ixt@,#1\endcsname
   {\expandafter\noexpand\csname gml@hint@#1\endcsname}}
 \gml@ixtext{ixfirst} \gml@ixtext{ixsep} \gml@ixtext{ixrangesep}
-\gmldefhint{see}#1{\gml@hget{label}\gml@tv\unskip.\ {\it\gml@tv}\ #1}
+\gmldefhint{see}#1{\gml@ixflush\gml@hget{label}\gml@tv\unskip.\ {\it\gml@tv}\ #1}
 
 % ---- the document --------------------------------------------------------------------------------------
 % \gml starts the body: the aux file is read, < and & become active;

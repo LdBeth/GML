@@ -589,7 +589,7 @@
 .* prefixed level 1: always numbered
 .if &*l ne 1 .go num
 .if &f@sect eq appendix .se *p '&f@l@app &*c..
-.if &f@sect eq body .if &L'&f@bodyh1 gt 0 .se *p '&f@bodyh1 &*c..
+.if &f@sect eq body .if &L'&f@bodyh1 gt 0 .se *p '&f@bodyh1.&rbl.&*c..
 .if &L'&*p gt 0 .go cnt
 ...num
 .if &f@hnum eq 0 .go cnt
@@ -742,7 +742,8 @@
 .se f@tm = &f@lo(&*n)
 .se f@ln = &f@ln - 1
 .f@marg
-.sk .75
+.if &f@lk(&*n) eq 1 .sk 1
+.el .sk .75
 .if &f@ln eq 0 .ss@lcnx
 .if &f@ln gt 0 .f@lmap &f@lt(&f@ln)
 .dm off
@@ -807,6 +808,7 @@
 .f@dfid l &ID
 .if &f@dup eq 1 .go lb
 .se fl@&*k '&f@lbl
+.se fm@&*k = &$PN
 ...lb
 .if &f@lt(&f@ln) eq s .go s
 .of &f@lw(&f@ln)
@@ -1008,7 +1010,7 @@
 .xs figcap
 .se f@incap = 1
 .bf hi2
-&f@l@fig &f@fign..
+&f@l@fig.&rbl.&f@fign..
 .pf
 &*t.;.xe figcap
 .dm off
@@ -1272,9 +1274,9 @@
 .se f@tbn = &f@tbn + 1
 .if &L'&f@tid gt 0 .se ft@&f@tid = &f@tbn
 .xs tcap
-.sk 1
+.sk .5
 .bf hi2
-&f@l@tbl &f@tbn..
+&f@l@tbl.&rbl.&f@tbn..
 .pf
 &*t.;.xe tcap
 .se f@tcap = 1
@@ -1289,7 +1291,7 @@
 .xs tdesc
 .se f@tpart = tdesc
 .if &*c eq 1 .ct :
-.el .sk 1
+.el .sk .5
 .dm off
 .* :tref refid= [page=]: "Table n" (and " on page n"), as :figref
 .dm f@tref on
@@ -1495,7 +1497,9 @@
 .me
 ...ok
 .se *t '&fl@&*k
-.gs insert &*t
+.se *g = &fm@&*k
+.f@pgr &*g &*q &PAGE
+.gs insert &*t.&f@pgt
 .dm off
 .*
 .* ---- index (IG p.137-145; TPG p.213-218) -----------------------------------------

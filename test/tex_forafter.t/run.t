@@ -73,10 +73,10 @@ kept in the shape (5, then 5+3, then 3 alone).
   Gofs         0  469.75499
   Mmmm  27.79968   441.9553
   mmmm  44.47949   425.2755
-  Note         0  469.75499
-  nnnn         0  469.75499
   mmmm  44.47949   425.2755
   mmmm  16.67981  453.07518
+  Note         0  469.75499
+  nnnn         0  469.75499
 
 (h) .ir 5 for 2: two shorter lines.  (i) format off, .in 4 for 2 after
 1: each input line is a line; the blank line after Q is the second FOR
@@ -194,7 +194,7 @@ first line (R, after the line of its mark), the text around it keeps
 its three lines (Q).  (The page footings, the page numbers, are left
 out.)
 
-  $ awk -v all=1 -f lines.awk in2.log | sed -n '17,30p;38,39p'
+  $ awk -v all=1 -f lines.awk in2.log | sed -n '17,30p;39,40p'
   Cbox         0  469.75499
   Iiii  27.79968   441.9553
   Jjjj         0  469.75499
@@ -220,7 +220,7 @@ skips (dcfstarter's .sk 0.1i before and after) and its row use up all
 but the first line of X (without the row its second would be moved
 too).
 
-  $ awk -v all=1 -f lines.awk in2.log | sed -n '31,37p;41,43p'
+  $ awk -v all=1 -f lines.awk in2.log | sed -n '31,38p;42,43p'
   Esav         0  469.75499
   Ssss  27.79968   441.9553
   Tttt         0  469.75499

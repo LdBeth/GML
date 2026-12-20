@@ -221,6 +221,8 @@
         then t:name($a)
         else if ($a/parent::gml:sx and name($a) = ('left', 'fill', 'right'))
         then t:sx-field(string($a), string($a/../@pagesym))
+        else if ($a/parent::gml:tcentry and name($a) = 'text')
+        then replace(t:attr($a), '^(\S+(&amp;160;| )[0-9]+\.) ', '$1\\ ')
         else t:attr($a)"/>
   </xsl:function>
 
@@ -381,11 +383,23 @@
   </xsl:template>
 
   <!-- ==== hints ============================================================= -->
+  <!-- a caption label ("Figure 1.\n" in hi2 before .pf): the space moves
+       after the .pf as "\ " so it has the body font and normal spacing -->
+  <xsl:function name="t:is-cap-label" as="xs:boolean">
+    <xsl:param name="n" as="node()?"/>
+    <xsl:sequence select="exists($n/self::text())
+        and exists($n/(parent::figcap | parent::tcap))
+        and exists($n/preceding-sibling::node()[1][self::gml:bf])
+        and exists($n/following-sibling::node()[1][self::gml:pf])
+        and matches(string($n), '[0-9]\.\s+$')"/>
+  </xsl:function>
+
   <xsl:template match="gml:*[not(local-name() = $elements)]">
     <xsl:value-of select="t:hint(local-name(), t:attrs(@*, t:extra(.)), @break = 'yes')"/>
     <xsl:if test="local-name() = $arg-hints">{</xsl:if>
     <xsl:apply-templates/>
     <xsl:if test="local-name() = $arg-hints">}</xsl:if>
+    <xsl:if test="self::gml:pf and t:is-cap-label(preceding-sibling::node()[1])">\ </xsl:if>
   </xsl:template>
 
   <!-- a question of the pass model (gml -aux, Ctx.query): gml.tex
@@ -686,6 +700,16 @@
                   and following-sibling::node()[1][self::gml:bf or self::gml:pf])
           and (t:is-block(preceding-sibling::node()[1]) or t:is-block(following-sibling::node()[1])
                or (t:is-block(..) and (empty(preceding-sibling::node()) or empty(following-sibling::node()))))"/>
+      <xsl:when test="not($pre) and t:is-cap-label(.)">
+        <xsl:value-of select="t:text(replace(., '\s+$', ''), $pre, $word)"/>
+      </xsl:when>
+      <xsl:when test="not($pre) and empty(preceding-sibling::node())
+          and parent::gml:entry-text[parent::gml:figlist-entry or parent::gml:tlist-entry or parent::gml:toc-entry]">
+        <xsl:value-of select="replace(t:text(., $pre, $word), '^(\S+(&amp;160;| )[0-9]+\.) ', '$1\\ ')"/>
+      </xsl:when>
+      <xsl:when test="not($pre) and preceding-sibling::node()[1][self::gml:query[@what = 'pn']]">
+        <xsl:value-of select="replace(t:text(., $pre, $word), '^([0-9]+\.) ([a-z])', '$1\\ $2')"/>
+      </xsl:when>
       <xsl:otherwise>
         <xsl:value-of select="t:text(., $pre, $word)"/>
       </xsl:otherwise>
